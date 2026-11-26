@@ -1,19 +1,36 @@
+
+import csv
+import math
+from pathlib import Path
+
+
+# ==================================================
+# PROJECT PARAMETERS
+# ==================================================
+
+CAPACITY = 100
+
+
+# ==================================================
+# INITIALIZE ROUTES
+# ==================================================
+
 def initialize_routes(num_clinics):
-    routes = []
+    # Initially, each clinic has its own route
+    return [[0, clinic, 0] for clinic in range(1, num_clinics + 1)]
 
-    for clinic in range(1, num_clinics + 1):
-        routes.append([0, clinic, 0])
 
-    return routes
+# ==================================================
+# CALCULATE SAVINGS
+# ==================================================
 
 def calculate_saving(i, j, distance_matrix):
-    saving = (
+    return (
         distance_matrix[0][i]
         + distance_matrix[0][j]
         - distance_matrix[i][j]
     )
 
-    return saving
 
 def calculate_all_savings(distance_matrix, num_clinics):
     savings = []
@@ -23,14 +40,22 @@ def calculate_all_savings(distance_matrix, num_clinics):
             saving = calculate_saving(i, j, distance_matrix)
             savings.append((saving, i, j))
 
+    # Process the largest savings first
     savings.sort(reverse=True)
 
     return savings
 
-def check_capacity(route, demands, capacity):
-    total_demand = sum(demands[clinic] for clinic in route if clinic != 0)
 
+# ==================================================
+# CHECK CAPACITY AND FIND ROUTES
+# ==================================================
+
+def check_capacity(route, demands, capacity):
+    total_demand = sum(
+        demands[clinic] for clinic in route if clinic != 0
+    )
     return total_demand <= capacity
+
 
 def find_route(routes, clinic):
     for route in routes:
@@ -39,31 +64,41 @@ def find_route(routes, clinic):
 
     return None
 
+
+# ==================================================
+# MERGE ROUTES
+# ==================================================
+
 def merge_routes(routes, i, j, demands, capacity):
     route_i = find_route(routes, i)
     route_j = find_route(routes, j)
 
-    if route_i is None or route_j is None or route_i == route_j:
+    # Both clinics must belong to different existing routes
+    if route_i is None or route_j is None or route_i is route_j:
         return routes
 
+    # Only route endpoints can be connected
     if i not in (route_i[1], route_i[-2]):
         return routes
 
     if j not in (route_j[1], route_j[-2]):
         return routes
 
-    # Keep the original routes for removal
     original_i = route_i
     original_j = route_j
 
+    # Orient the first route so that i is at its end
     if route_i[1] == i:
         route_i = route_i[::-1]
 
+    # Orient the second route so that j is at its beginning
     if route_j[-2] == j:
         route_j = route_j[::-1]
 
+    # Connect the two routes
     merged_route = route_i[:-1] + route_j[1:]
 
+    # Merge only if vehicle capacity is respected
     if not check_capacity(merged_route, demands, capacity):
         return routes
 
@@ -73,8 +108,28 @@ def merge_routes(routes, i, j, demands, capacity):
 
     return routes
 
+
+# ==================================================
+# CLARKE-WRIGHT ALGORITHM
+# ==================================================
+
 def clarke_wright(distance_matrix, demands, capacity):
     num_clinics = len(demands) - 1
+
+    if len(distance_matrix) != num_clinics + 1:
+        raise ValueError("Distance matrix size does not match clinic count.")
+
+    if any(len(row) != num_clinics + 1 for row in distance_matrix):
+        raise ValueError("Distance matrix must be square.")
+
+    if demands[0] != 0:
+        raise ValueError("Depot demand must be zero.")
+
+    if any(demand <= 0 for demand in demands[1:]):
+        raise ValueError("Clinic demands must be positive.")
+
+    if any(demand > capacity for demand in demands[1:]):
+        raise ValueError("A clinic demand exceeds vehicle capacity.")
 
     routes = initialize_routes(num_clinics)
     savings = calculate_all_savings(distance_matrix, num_clinics)
@@ -84,18 +139,129 @@ def clarke_wright(distance_matrix, demands, capacity):
 
     return routes
 
+
+# ==================================================
+# MAIN PROGRAM
+# ==================================================
+
 if __name__ == "__main__":
 
-    distance_matrix = [
-        [0, 100, 120, 90],
-        [100, 0, 50, 80],
-        [120, 50, 0, 60],
-        [90, 80, 60, 0]
+    project_root = Path(__file__).resolve().parent.parent
+    data_folder = project_root / "data"
+
+    # Read distance matrix
+    with open(data_folder / "distance_matrix.csv", "r", encoding="utf-8") as file:
+        reader = csv.reader(file)
+        distance_matrix = [
+            [float(value) for value in row]
+            for row in reader
+        ]
+
+    # Read clinic demands
+    demands = [0]
+
+    with open(data_folder / "medidrone_instance.csv", "r", encoding="utf-8") as file:
+        reader = csv.DictReader(file)
+
+        for row in reader:
+            demands.append(int(row["demand"]))
+
+    # Run Clarke-Wright algorithm
+    routes = clarke_wright(
+        distance_matrix,
+        demands,
+        CAPACITY
+    )
+
+    # Calculate vehicle limit
+    total_demand = sum(demands)
+    vehicle_limit = math.ceil(total_demand / CAPACITY) + 1
+
+    # Validate generated solution
+    visited_clinics = [
+        clinic
+        for route in routes
+        for clinic in route[1:-1]
     ]
 
-    demands = [0, 20, 30, 40]
-    capacity = 100
+    if (
+        len(visited_clinics) != len(demands) - 1
+        or set(visited_clinics) != set(range(1, len(demands)))
+    ):
+        raise ValueError(
+            "Some clinics are missing or visited more than once."
+        )
 
-    routes = clarke_wright(distance_matrix, demands, capacity)
+    # Check that every route starts and ends at the depot
+    if any(route[0] != 0 or route[-1] != 0 for route in routes):
+        raise ValueError("Every route must start and end at the depot.")
 
-    print("Final routes:", routes)
+    # Check vehicle capacity
+    if any(
+        not check_capacity(route, demands, CAPACITY)
+        for route in routes
+    ):
+        raise ValueError("Vehicle capacity exceeded.")
+
+    # Check vehicle limit
+    if len(routes) > vehicle_limit:
+        raise ValueError("Vehicle limit exceeded.")
+
+    # Calculate total distance
+    total_distance = sum(
+        distance_matrix[route[i]][route[i + 1]]
+        for route in routes
+        for i in range(len(route) - 1)
+    )
+
+    print("\n========== MEDIDRONE CLARKE-WRIGHT RESULTS ==========")
+
+    print("Number of clinics:", len(demands) - 1)
+    print("Total demand:", total_demand)
+    print("Vehicle capacity:", CAPACITY)
+    print("Calculated vehicle limit (K):", vehicle_limit)
+    print("Number of routes:", len(routes))
+    print("Total distance:", round(total_distance, 2))
+
+    print("-----------------------------------------------------")
+
+    for i, route in enumerate(routes, start=1):
+        route_demand = sum(
+            demands[clinic] for clinic in route[1:-1]
+        )
+
+        print(
+            f"Route {i}: {route} | "
+            f"Demand: {route_demand}"
+        )
+
+    # Save routes to CSV
+    output_path = data_folder / "routes.csv"
+
+    with open(output_path, "w", newline="", encoding="utf-8") as file:
+        writer = csv.writer(file)
+
+        writer.writerow([
+            "route_id",
+            "clinic_sequence",
+            "total_demand"
+        ])
+
+        for i, route in enumerate(routes, start=1):
+            route_demand = sum(
+                demands[clinic] for clinic in route[1:-1]
+            )
+
+            writer.writerow([
+                i,
+                "-".join(map(str, route)),
+                route_demand
+            ])
+
+    print("-----------------------------------------------------")
+    print("Clinic visit validation: PASSED")
+    print("Depot validation: PASSED")
+    print("Capacity validation: PASSED")
+    print("Vehicle limit validation: PASSED")
+    print("Routes saved to:", output_path)
+    print("=====================================================")
