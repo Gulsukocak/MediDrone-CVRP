@@ -1,21 +1,3 @@
-"""Task 7 experiment script (Tabu Search side).
-
-Usage:
-  python run_experiments.py test                 # short smoke test + delta verification
-  python run_experiments.py bench                # 4 benchmark (+ MediDrone), 10 seed
-  python run_experiments.py bench --only A-n32-k5
-  python run_experiments.py tenure --only A-n45-k6
-  python run_experiments.py cand --only A-n45-k6     # candidate list size study
-
-Outputs (results/ folder):
-  runs.csv            every run: instance, seed, cost, gap, time, iterations, s/iter, feasible
-  histories/*.csv     convergence data of every run (seconds, best_cost)
-  tenure_study.csv    tenure parameter study
-  cand_study.csv      candidate list (neighbor_k) study: gap and iteration count
-
-SAME time budget as the GA: 30 s for n <= 50, 60 s for larger instances.
-Every run is verified independently with check_solution. Seeds 1..10 are fixed and recorded.
-"""
 import csv
 import os
 import statistics
