@@ -1,11 +1,3 @@
-"""Quick correctness tests:  python test_tabu.py
-
-1) Delta verification: in every iteration, including relocate, swap, 2-opt, 2-opt*,
-   delta-tracked cost == cost recomputed from scratch (verify_every=1).
-2) With and without candidate list, solutions are feasible and pass check_solution.
-3) On tiny instances, Tabu Search finds the optimum computed by the exact DP.
-4) The best cost is never worse than the starting cost.
-"""
 from cvrplib_parser import check_solution
 from tabu_search import tabu_search, greedy_initial
 from benchmark_instances import make_tiny, exact_optimum
