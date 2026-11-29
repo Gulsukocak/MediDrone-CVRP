@@ -38,15 +38,25 @@ def main(cmd, arg=None):
             print(f"{name},{rs[0]['n']},{best:.2f},{mean:.1f},{std:.1f},{gb},{gm},{t:.1f}")
 
     def convergence(name):
+        # Tabu Search files: histories/<name>_ts_s<seed>.csv (written by run_experiments.py).
+        # GA files (optional, from the GA part, same columns "seconds,best_cost"):
+        # histories/<name>_ga_s<seed>.csv  -> drawn in a second colour on the same plot.
         plt.figure(figsize=(6, 4))
-        for path in sorted(glob.glob(f"{OUT}/histories/{name}_ts_s*.csv")):
-            h = read(path)
-            xs = [float(r["seconds"]) for r in h]
-            ys = [float(r["best_cost"]) for r in h]
-            plt.step(xs, ys, where="post", alpha=0.6)
+        for tag, color, label in (("ts", "tab:blue", "Tabu Search"),
+                                  ("ga", "tab:orange", "GA")):
+            files = sorted(glob.glob(f"{OUT}/histories/{name}_{tag}_s*.csv"))
+            if not files:
+                print(f"note: no {label} history files found for {name}")
+            for i, path in enumerate(files):
+                h = read(path)
+                xs = [float(r["seconds"]) for r in h]
+                ys = [float(r["best_cost"]) for r in h]
+                plt.step(xs, ys, where="post", alpha=0.5, color=color,
+                         label=label if i == 0 else None)
+        plt.legend()
         plt.xlabel("time (s)")
         plt.ylabel("best cost")
-        plt.title(f"Tabu Search convergence - {name} (10 seeds)")
+        plt.title(f"Convergence - {name} (one line per seed)")
         plt.tight_layout()
         plt.savefig(f"{PLOTS_DIR}/convergence_{name}.png", dpi=150)
         print(f"written: {PLOTS_DIR}/convergence_{name}.png")
