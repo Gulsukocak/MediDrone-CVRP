@@ -1,16 +1,3 @@
-"""Task 6: complexity measurements (Tabu Search side).
-
-  python complexity_bench.py delta        # delta vs full re-evaluation (per move)
-  python complexity_bench.py iter         # time per iteration vs n (full neighbourhood and candidate list)
-  python complexity_bench.py iter 512     # set the largest n (default 256)
-
-Output: results/complexity_delta.csv, results/complexity_iter.csv, plots (.png)
-and the log-log slopes on screen. Theory:
-  move evaluation with delta        : O(1)       (slope ~ 0)
-  full re-evaluation                : O(n)       (slope ~ 1)
-  one iteration, full neighbourhood : O(n^2)     (slope ~ 2)
-  one iteration, candidate list     : O(n k)     (slope ~ 1)
-"""
 import csv
 import math
 import os
