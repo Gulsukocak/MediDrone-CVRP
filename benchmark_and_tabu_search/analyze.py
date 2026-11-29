@@ -1,12 +1,3 @@
-"""Creates report tables and plots from the raw CSV files in results/.
-
-  python analyze.py summary            # best / mean / std / gap table
-  python analyze.py convergence A-n45-k6
-  python analyze.py tenure
-  python analyze.py cand               # candidate list: gap vs k
-  python analyze.py wilcoxon           # GA vs TS (results/ga_runs.csv gerekir)
-  python analyze.py loglog             # s/iter vs n, slope estimate (Task 6)
-"""
 import csv
 import glob
 import math
