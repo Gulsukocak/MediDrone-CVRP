@@ -12,20 +12,22 @@ DATA_DIR = os.path.join(BASE_DIR, "data")
 RESULTS_DIR = os.path.join(BASE_DIR, "results")
 PLOTS_DIR = os.path.join(BASE_DIR, "plots")
 
+# (file name, BKS): CHECK the BKS values against CVRPLIB!
 _BENCH = {
     "A-n32-k5": ("A-n32-k5.vrp", 784),
     "A-n45-k6": ("A-n45-k6.vrp", 944),
     "A-n60-k9": ("A-n60-k9.vrp", 1354),
     "A-n80-k10": ("A-n80-k10.vrp", 1763),
+    # The team's MediDrone instance (distance_matrix.csv is read from the same folder). No BKS -> None
     "MediDrone": ("medidrone_instance.csv", None),
 }
 BENCHMARKS = {k: (os.path.join(DATA_DIR, f), bks) for k, (f, bks) in _BENCH.items()}
 
 
 def load_medidrone(instance_csv, capacity=100):
-    """Takımın MediDrone instance'ı: medidrone_instance.csv (clinic_id,x,y,demand,side)
-    + aynı klasördeki distance_matrix.csv (101x101, başlıksız, Boğaz cezası dahil).
-    Depo merkezde (500, 500); K = ceil(sum(q)/Q) + 1 (ödev kuralı)."""
+    """The team's MediDrone instance: medidrone_instance.csv (clinic_id,x,y,demand,side)
+    + distance_matrix.csv in the same folder (101x101, no header, Bosphorus penalty included).
+    Depot at the centre (500, 500); K = ceil(sum(q)/Q) + 1 (assignment rule)."""
     coords, demand, side = [(500.0, 500.0)], [0], ["Depot"]
     with open(instance_csv, newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
@@ -36,14 +38,14 @@ def load_medidrone(instance_csv, capacity=100):
     with open(matrix_path, newline="", encoding="utf-8") as f:
         dist = [[float(v) for v in row] for row in csv.reader(f) if row]
     n = len(demand) - 1
-    assert len(dist) == n + 1 and all(len(r) == n + 1 for r in dist), "matris boyutu uyuşmuyor"
+    assert len(dist) == n + 1 and all(len(r) == n + 1 for r in dist), "distance matrix size does not match"
     return {"name": "MediDrone", "n": n, "K": math.ceil(sum(demand) / capacity) + 1,
             "capacity": capacity, "coords": coords, "demand": demand, "side": side,
             "dist": dist}
 
 
 def load_instance(path):
-    """.vrp (CVRPLIB), .csv (MediDrone) veya .json (tiny) dosyasını instance sözlüğüne çevirir."""
+    """Turns a .vrp (CVRPLIB), .csv (MediDrone) or .json (tiny) file into an instance dictionary."""
     if path.endswith(".csv"):
         return load_medidrone(path)
     if path.endswith(".json"):
@@ -53,7 +55,7 @@ def load_instance(path):
 
 
 def make_tiny(n, seed, Q=50):
-    """Rastgele tiny instance; cvrplib_parser.parse_vrp ile aynı sözlük formatı."""
+    """Random tiny instance; same dictionary format as cvrplib_parser.parse_vrp."""
     def build():
         rng = random.Random(seed)
         coords = [(50.0, 50.0)] + [(rng.uniform(0, 100), rng.uniform(0, 100))
@@ -68,7 +70,7 @@ def make_tiny(n, seed, Q=50):
 
 
 def exact_optimum(inst):
-    """(optimal_cost, optimal_routes). Bitmask DP, bit i  <->  müşteri i+1."""
+    """(optimal_cost, optimal_routes). Bitmask DP, bit i  <->  customer i+1."""
     n, K, Q = inst["n"], inst["K"], inst["capacity"]
     d, q = inst["dist"], inst["demand"]
     INF = float("inf")
@@ -79,13 +81,14 @@ def exact_optimum(inst):
         low = (mask & -mask).bit_length() - 1
         load[mask] = load[mask & (mask - 1)] + q[low + 1]
 
+    # --- 1) Held-Karp: hk[mask][j] = shortest path from the depot visiting mask and ending at j ---
     hk = [[INF] * n for _ in range(full + 1)]
     par = [[-1] * n for _ in range(full + 1)]
     for j in range(n):
         hk[1 << j][j] = d[0][j + 1]
     for mask in range(1, full + 1):
         if load[mask] > Q:
-            continue                                   
+            continue                                   # does not fit into one route
         for j in range(n):
             cur = hk[mask][j]
             if cur == INF:
@@ -118,13 +121,14 @@ def exact_optimum(inst):
             j = pj
         return seq[::-1]
 
+    # --- 2) Partition DP: dp[k][mask] = minimum cost with at most k routes ---
     dp = [[INF] * (full + 1) for _ in range(K + 1)]
     choice = [[0] * (full + 1) for _ in range(K + 1)]
     dp[0][0] = 0
     for k in range(1, K + 1):
         dp[k][0] = 0
         for mask in range(1, full + 1):
-            low = mask & -mask                         
+            low = mask & -mask                          # fix the lowest bit to avoid counting a partition twice
             rest = mask ^ low
             sub = rest
             while True:
@@ -157,7 +161,7 @@ def run_experiment(sizes=(7, 8, 9), seeds=range(10), time_limit=2.0,
         inst = make_tiny(n, seed=100 + n)
         opt, opt_routes = exact_optimum(inst)
         assert check_solution(inst, opt_routes, claimed_cost=opt) == opt
-        with open(os.path.join(DATA_DIR, "tiny", f"{inst['name']}.json"), "w") as f:       
+        with open(os.path.join(DATA_DIR, "tiny", f"{inst['name']}.json"), "w") as f:       # reproducibility
             json.dump(inst, f)
         hits = 0
         for s in seeds:
@@ -167,11 +171,11 @@ def run_experiment(sizes=(7, 8, 9), seeds=range(10), time_limit=2.0,
                 check_solution(inst, routes, claimed_cost=cost)
                 ok = True
             except AssertionError:
-                ok = False                                
+                ok = False                                  # e.g. K exceeded
             hit = ok and cost == opt
             hits += hit
             rows.append([inst["name"], n, opt, s, cost, ok, hit])
-        print(f"{inst['name']}: optimum={opt}, Tabu optimuma ulaştı: {hits}/{len(list(seeds))}")
+        print(f"{inst['name']}: optimum={opt}, Tabu reached the optimum: {hits}/{len(list(seeds))}")
     with open(out_csv, "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["instance", "n", "optimum", "seed", "ts_cost", "feasible", "hit_optimum"])
@@ -180,4 +184,3 @@ def run_experiment(sizes=(7, 8, 9), seeds=range(10), time_limit=2.0,
 
 if __name__ == "__main__":
     run_experiment()
-
