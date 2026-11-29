@@ -127,6 +127,7 @@ def run_all(mode, only=None):
         inst = load_instance(path)
         T = budget(inst)
         costs, rows = [], []
+        best_run = None                                          # (cost, routes, seed)
         for s in SEEDS:
             stats = {}
             routes, cost, hist = tabu_search(inst, initial(inst), time_limit=T,
@@ -134,6 +135,8 @@ def run_all(mode, only=None):
             ok = verify(inst, routes, cost)                      # independent verification
             if ok:
                 costs.append(cost)
+                if best_run is None or cost < best_run[0]:
+                    best_run = (cost, routes, s)
             gap = round(gap_percent(cost, bks), 3) if bks else ""
             rows.append([name, inst["n"], s, T, cost, gap, len(routes),
                          round(stats["elapsed"], 2), stats["iters"],
@@ -147,6 +150,18 @@ def run_all(mode, only=None):
                     ["instance", "n", "seed", "budget_s", "cost", "gap_pct", "routes",
                      "elapsed_s", "iters", "sec_per_iter", "feasible"], rows)
         summarize(name, costs, bks)
+        if best_run is not None:
+            # Best solution over all seeds, same format as the Clarke-Wright routes.csv,
+            # so it can be plotted (e.g. with visualize_routes.py) and analysed.
+            best_cost, best_routes, best_seed = best_run
+            with open(f"{OUT}/best_routes_{name}.csv", "w", newline="", encoding="utf-8") as f:
+                w = csv.writer(f)
+                w.writerow(["route_id", "clinic_sequence", "total_demand"])
+                for rid, r in enumerate(best_routes, start=1):
+                    w.writerow([rid, "-".join(map(str, [0] + list(r) + [0])),
+                                sum(inst["demand"][c] for c in r)])
+            print(f"  best solution (seed {best_seed}, cost {best_cost:.2f}) saved to "
+                  f"{OUT}/best_routes_{name}.csv", flush=True)
 
 
 if __name__ == "__main__":
