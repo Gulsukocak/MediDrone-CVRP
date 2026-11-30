@@ -5,7 +5,7 @@ import os
 import random
 
 from cvrplib_parser import check_solution, parse_vrp
-from tabu_search import tabu_search, greedy_initial
+from tabu_search import tabu_search_k_safe, greedy_initial
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(BASE_DIR, "data")
@@ -166,7 +166,7 @@ def run_experiment(sizes=(7, 8, 9), seeds=range(10), time_limit=2.0,
         hits = 0
         for s in seeds:
             start = greedy_initial(inst)
-            routes, cost, _ = tabu_search(inst, start, time_limit=time_limit, seed=s)
+            routes, cost, _ = tabu_search_k_safe(inst, start, time_limit=time_limit, seed=s)
             try:
                 check_solution(inst, routes, claimed_cost=cost)
                 ok = True
