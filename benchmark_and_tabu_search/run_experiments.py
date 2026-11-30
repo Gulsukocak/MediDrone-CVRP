@@ -4,7 +4,7 @@ import statistics
 import sys
 
 from cvrplib_parser import check_solution, gap_percent
-from tabu_search import tabu_search, greedy_initial
+from tabu_search import tabu_search_k_safe, greedy_initial
 from benchmark_instances import BENCHMARKS, load_instance, RESULTS_DIR
 
 SEEDS = list(range(1, 11))
@@ -69,7 +69,7 @@ def run_all(mode, only=None):
             inst = load_instance(path)
             start = initial(inst)
             stats = {}
-            routes, cost, _ = tabu_search(inst, start, time_limit=5, seed=1,
+            routes, cost, _ = tabu_search_k_safe(inst, start, time_limit=5, seed=1,
                                           verify_every=50, stats=stats, **TS_PARAMS)
             ok = verify(inst, routes, cost)
             print(f"{name}: {'OK' if ok else 'INVALID'} cost={cost} iters={stats['iters']} "
@@ -86,16 +86,18 @@ def run_all(mode, only=None):
             for ten in tenures:
                 rows = []
                 for s in SEEDS:
-                    routes, cost, _ = tabu_search(inst, initial(inst), time_limit=10,
-                                                  tenure=ten, seed=s,
-                                                  neighbor_k=TS_PARAMS["neighbor_k"])
-                    verify(inst, routes, cost)
+                    routes, cost, _ = tabu_search_k_safe(inst, initial(inst), time_limit=10,
+                                                         tenure=ten, seed=s,
+                                                         neighbor_k=TS_PARAMS["neighbor_k"])
+                    ok = verify(inst, routes, cost)
                     rows.append([name, f"{ten[0]}-{ten[1]}", s, cost,
-                                 round(gap_percent(cost, bks), 3)])
+                                 round(gap_percent(cost, bks), 3), ok])
                 append_rows(f"{OUT}/tenure_study.csv",
-                            ["instance", "tenure", "seed", "cost", "gap_pct"], rows)
+                            ["instance", "tenure", "seed", "cost", "gap_pct", "feasible"], rows)
+                good = [r[4] for r in rows if r[5]]           # invalid solutions are not counted
                 print(f"{name} tenure={ten}: mean gap="
-                      f"{statistics.mean(r[4] for r in rows):.2f}%", flush=True)
+                      f"{statistics.mean(good) if good else float('nan'):.2f}% "
+                      f"({len(good)}/{len(rows)} valid runs)", flush=True)
         return
 
     # ---------- candidate list study: quality vs speed ----------
@@ -108,16 +110,19 @@ def run_all(mode, only=None):
                 rows = []
                 for s in SEEDS:
                     stats = {}
-                    routes, cost, _ = tabu_search(inst, initial(inst), time_limit=10,
-                                                  tenure=TS_PARAMS["tenure"], seed=s,
-                                                  neighbor_k=k, stats=stats)
-                    verify(inst, routes, cost)
+                    routes, cost, _ = tabu_search_k_safe(inst, initial(inst), time_limit=10,
+                                                         tenure=TS_PARAMS["tenure"], seed=s,
+                                                         neighbor_k=k, stats=stats)
+                    ok = verify(inst, routes, cost)
                     rows.append([name, "full" if k is None else k, s, cost,
-                                 round(gap_percent(cost, bks), 3), stats["iters"]])
+                                 round(gap_percent(cost, bks), 3), stats["iters"], ok])
                 append_rows(f"{OUT}/cand_study.csv",
-                            ["instance", "k", "seed", "cost", "gap_pct", "iters"], rows)
-                print(f"{name} k={k}: mean gap={statistics.mean(r[4] for r in rows):.2f}% "
-                      f"mean iters={statistics.mean(r[5] for r in rows):.0f}", flush=True)
+                            ["instance", "k", "seed", "cost", "gap_pct", "iters", "feasible"], rows)
+                good = [r for r in rows if r[6]]               # invalid solutions are not counted
+                print(f"{name} k={k}: mean gap="
+                      f"{statistics.mean(r[4] for r in good) if good else float('nan'):.2f}% "
+                      f"mean iters={statistics.mean(r[5] for r in rows):.0f} "
+                      f"({len(good)}/{len(rows)} valid runs)", flush=True)
         return
 
     # ---------- main experiment: 10 seeds, equal budget ----------
@@ -130,8 +135,8 @@ def run_all(mode, only=None):
         best_run = None                                          # (cost, routes, seed)
         for s in SEEDS:
             stats = {}
-            routes, cost, hist = tabu_search(inst, initial(inst), time_limit=T,
-                                             seed=s, stats=stats, **TS_PARAMS)
+            routes, cost, hist = tabu_search_k_safe(inst, initial(inst), time_limit=T,
+                                                    seed=s, stats=stats, **TS_PARAMS)
             ok = verify(inst, routes, cost)                      # independent verification
             if ok:
                 costs.append(cost)
