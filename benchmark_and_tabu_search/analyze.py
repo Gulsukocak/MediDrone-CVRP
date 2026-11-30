@@ -62,7 +62,8 @@ def main(cmd, arg=None):
         print(f"written: {PLOTS_DIR}/convergence_{name}.png")
 
     def study(fname, xcol, xlabel):
-        rows = read(f"{OUT}/{fname}.csv")
+        # only valid (capacity and K respected) runs are used
+        rows = [r for r in read(f"{OUT}/{fname}.csv") if r.get("feasible", "True") == "True"]
         by = defaultdict(lambda: defaultdict(list))
         for r in rows:
             by[r["instance"]][r[xcol]].append(float(r["gap_pct"]))
