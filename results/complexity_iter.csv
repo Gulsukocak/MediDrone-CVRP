@@ -1,0 +1,9 @@
+variant,n,sec_per_iter
+full neighborhood,32,0.001162225
+full neighborhood,64,0.003424606249999998
+full neighborhood,128,0.0098543
+full neighborhood,256,0.0380609979
+candidate list k=10,32,0.000589218750000009
+candidate list k=10,64,0.0008739416500000097
+candidate list k=10,128,0.0014727478999999933
+candidate list k=10,256,0.002700539600000007
