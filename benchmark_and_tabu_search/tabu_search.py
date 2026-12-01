@@ -1,31 +1,3 @@
-"""Tabu Search for the CVRP (Task 5).
-
-Solution: list of routes, each route is a list of customers (no depot), e.g. [[3, 5], [1, 2, 4]].
-
-Moves (4 moves, all with O(1) delta evaluation):
-  relocate : move one customer to another route
-  swap     : exchange one customer between two routes
-  2opt     : reverse a segment inside one route
-  2opt*    : exchange the tails of two routes
-
-Capacity handling (two modes):
-  strict (default)            : infeasible moves are FORBIDDEN; the search stays inside the
-                                capacity-feasible region.
-  adaptive_penalty=True       : capacity-infeasible moves are allowed and penalised,
-                                f = distance + lambda * overload.  lambda is adapted every
-                                10 iterations (decreased if the recent solutions were all
-                                feasible, increased if they were mostly infeasible).
-Number of routes: a solution may use at most K routes. If the starting solution uses more
-(e.g. Clarke-Wright on A-n45-k6 gives 7 routes for K = 6), every route above K is penalised
-with mu, so the search is pushed to empty a route.
-Only solutions that satisfy capacity AND the K limit are accepted as "best" solutions.
-
-Tabu      : edge (arc) based. If a move removes an edge, that edge is tabu for
-            tenure iterations; a move is tabu if it adds one of those edges.
-Aspiration: a tabu move that yields a new best feasible solution is allowed.
-Candidate : if neighbor_k is given, relocate/swap/2opt* only try moves around the
-            k nearest neighbours (O(n^2) -> O(n k)).
-"""
 import os
 import random
 import time
