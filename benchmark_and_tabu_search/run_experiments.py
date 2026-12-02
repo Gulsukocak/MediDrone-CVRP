@@ -1,24 +1,3 @@
-"""Task 7 experiment script (Tabu Search side).
-
-Usage:
-  python run_experiments.py test                 # short smoke test + delta verification
-  python run_experiments.py bench                # 4 benchmark (+ MediDrone), 10 seed
-  python run_experiments.py bench --only A-n32-k5
-  python run_experiments.py tenure --only A-n45-k6
-  python run_experiments.py cand --only A-n45-k6     # candidate list size study
-  python run_experiments.py cw                   # Clarke-Wright baseline on all instances (deterministic)
-
-Outputs (results/ folder):
-  runs.csv            every run: instance, seed, cost, gap, time, iterations, s/iter, feasible
-  histories/*.csv     convergence data of every run (seconds, best_cost)
-  best_routes_<instance>.csv   best Tabu Search solution over all seeds (route_id, clinic_sequence, total_demand)
-  tenure_study.csv    tenure parameter study
-  cand_study.csv      candidate list (neighbor_k) study: gap and iteration count
-  cw_runs.csv         Clarke-Wright baseline: cost, routes, K check, runtime, gap (single deterministic run)
-
-SAME time budget as the GA: 30 s for n <= 50, 60 s for larger instances.
-Every run is verified independently with check_solution. Seeds 1..10 are fixed and recorded.
-"""
 import csv
 import glob
 import os
@@ -28,11 +7,12 @@ import time
 
 from cvrplib_parser import check_solution, gap_percent
 from tabu_search import tabu_search_k_safe, greedy_initial
-from benchmark_instances import (BENCHMARKS, load_instance, exact_optimum, DATA_DIR,
-                                 RESULTS_DIR)
+from benchmark_instances import (BENCHMARKS, load_instance, load_medidrone, exact_optimum,
+                                 DATA_DIR, RESULTS_DIR)
 
 SEEDS = list(range(1, 11))
 OUT = RESULTS_DIR
+# Final settings chosen after the parameter studies (justify them in the report):
 TS_PARAMS = {"tenure": (10, 25), "neighbor_k": 20}
 
 
@@ -117,6 +97,67 @@ def run_all(mode, only=None):
                         "reference", "gap_pct"])
             w.writerows(rows)
         print(f"saved to {OUT}/cw_runs.csv")
+        return
+
+    # ---------- Bosphorus penalty: Tabu Search on the P=150 and P=0 distance matrices ----------
+    if mode == "penalty":
+        csv_path = BENCHMARKS["MediDrone"][0]
+        folder = os.path.dirname(csv_path)
+        files = {"P150": "distance_matrix_P150.csv", "P0": "distance_matrix_P0.csv"}
+        if not os.path.exists(os.path.join(folder, files["P150"])):
+            files["P150"] = "distance_matrix.csv"            # the matrix used in the main experiments
+        if not os.path.exists(os.path.join(folder, files["P0"])):
+            print(f"{files['P0']} not found in {folder}")
+            return
+        insts = {tag: load_medidrone(csv_path, matrix_name=name) for tag, name in files.items()}
+        # side of every node; the depot (x = 500) counts as Asian side, as in the distance matrix
+        side = ["Asia"] + insts["P150"]["side"][1:]
+
+        def crossings(route):                                  # edges that cross the strait
+            path = [0] + list(route) + [0]
+            return sum(side[a] != side[b] for a, b in zip(path, path[1:]))
+
+        rows, best = [], {}
+        for tag, inst in insts.items():
+            costs = []
+            for s in SEEDS:
+                routes, cost, _ = tabu_search_k_safe(inst, initial(inst), time_limit=budget(inst),
+                                                     seed=s, **TS_PARAMS)
+                if not verify(inst, routes, cost):
+                    continue
+                cost150 = check_solution(insts["P150"], routes)   # same routes, priced with P = 150
+                rows.append([tag, s, round(cost, 2), round(cost150, 2), len(routes),
+                             sum(any(side[c] == "Europe" for c in r) for r in routes),
+                             sum(len({side[c] for c in r}) > 1 for r in routes),
+                             sum(crossings(r) for r in routes)])
+                costs.append(cost)
+                if tag not in best or cost < best[tag][0]:
+                    best[tag] = (cost, routes, s)
+                print(f"  {tag} seed={s}: cost={cost:.2f} routes={len(routes)} "
+                      f"crossings={rows[-1][7]}", flush=True)
+            if costs:
+                print(f"{tag}: mean={statistics.mean(costs):.1f} best={min(costs):.2f}", flush=True)
+        with open(f"{OUT}/penalty_runs.csv", "w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f)
+            w.writerow(["scenario", "seed", "cost_own_matrix", "cost_under_P150", "routes",
+                        "routes_with_europe", "mixed_routes", "strait_crossings"])
+            w.writerows(rows)
+        for tag, (cost, routes, s) in best.items():
+            with open(f"{OUT}/best_routes_MediDrone_{tag}.csv", "w", newline="", encoding="utf-8") as f:
+                w = csv.writer(f)
+                w.writerow(["route_id", "clinic_sequence", "total_demand"])
+                for rid, r in enumerate(routes, start=1):
+                    w.writerow([rid, "-".join(map(str, [0] + list(r) + [0])),
+                                sum(insts[tag]["demand"][c] for c in r)])
+        print("\nmeans per scenario (cost under own matrix | cost priced with P=150 | routes | "
+              "routes with Europe | mixed routes | strait crossings)")
+        for tag in files:
+            sel = [r for r in rows if r[0] == tag]
+            if sel:
+                m = [statistics.mean(r[i] for r in sel) for i in range(2, 8)]
+                print(f"  {tag:5s} {m[0]:10.1f} | {m[1]:10.1f} | {m[2]:5.1f} | {m[3]:5.1f} | "
+                      f"{m[4]:5.1f} | {m[5]:6.1f}   ({len(sel)} valid runs)")
+        print(f"saved to {OUT}/penalty_runs.csv and best_routes_MediDrone_P0/P150.csv")
         return
 
     # ---------- smoke test: short run + frequent delta verification ----------
