@@ -24,7 +24,7 @@ _BENCH = {
 BENCHMARKS = {k: (os.path.join(DATA_DIR, f), bks) for k, (f, bks) in _BENCH.items()}
 
 
-def load_medidrone(instance_csv, capacity=100):
+def load_medidrone(instance_csv, capacity=100, matrix_name="distance_matrix.csv"):
     """The team's MediDrone instance: medidrone_instance.csv (clinic_id,x,y,demand,side)
     + distance_matrix.csv in the same folder (101x101, no header, Bosphorus penalty included).
     Depot at the centre (500, 500); K = ceil(sum(q)/Q) + 1 (assignment rule)."""
@@ -34,7 +34,7 @@ def load_medidrone(instance_csv, capacity=100):
             coords.append((float(row["x"]), float(row["y"])))
             demand.append(int(row["demand"]))
             side.append(row["side"])
-    matrix_path = os.path.join(os.path.dirname(instance_csv), "distance_matrix.csv")
+    matrix_path = os.path.join(os.path.dirname(instance_csv), matrix_name)
     with open(matrix_path, newline="", encoding="utf-8") as f:
         dist = [[float(v) for v in row] for row in csv.reader(f) if row]
     n = len(demand) - 1
