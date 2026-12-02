@@ -1,16 +1,19 @@
 import csv
+import glob
 import os
 import statistics
 import sys
+import time
 
 from cvrplib_parser import check_solution, gap_percent
 from tabu_search import tabu_search_k_safe, greedy_initial
-from benchmark_instances import BENCHMARKS, load_instance, RESULTS_DIR
+from benchmark_instances import (BENCHMARKS, load_instance, exact_optimum, DATA_DIR,
+                                 RESULTS_DIR)
 
 SEEDS = list(range(1, 11))
 OUT = RESULTS_DIR
 # Final settings chosen after the parameter studies (justify them in the report):
-TS_PARAMS = {"tenure": (10, 25), "neighbor_k": 20}
+TS_PARAMS = {"tenure": (5, 15), "neighbor_k": None}
 
 
 def run_all(mode, only=None):
@@ -59,6 +62,42 @@ def run_all(mode, only=None):
         print(line, flush=True)
 
     os.makedirs(f"{OUT}/histories", exist_ok=True)
+
+    # ---------- Clarke-Wright baseline: one deterministic run per instance ----------
+    if mode == "cw":
+        # Reference value: BKS for the benchmarks, exact optimum for the tiny instances.
+        targets = [(name, path, bks) for name, (path, bks) in BENCHMARKS.items()]
+        for path in sorted(glob.glob(os.path.join(DATA_DIR, "tiny", "*.json"))):
+            targets.append((os.path.basename(path)[:-5], path, "exact"))
+        rows = []
+        for name, path, ref in targets:
+            if not os.path.exists(path):
+                print(f"[skipped] {path} not found")
+                continue
+            inst = load_instance(path)
+            if ref == "exact":
+                ref = exact_optimum(inst)[0]
+            initial(inst)                                         # warm-up (imports the module)
+            t0 = time.perf_counter()
+            for _ in range(5):                                    # mean of 5 identical runs
+                routes = initial(inst)
+            runtime = (time.perf_counter() - t0) / 5
+            # capacity and "every customer once" are checked without the K limit; K is reported separately
+            cost = check_solution(dict(inst, K=None), routes)
+            within_k = inst["K"] is None or len(routes) <= inst["K"]
+            gap = round(gap_percent(cost, ref), 3) if ref else ""
+            rows.append([name, inst["n"], inst["K"], round(cost, 2), len(routes), within_k,
+                         round(runtime, 6), ref if ref else "", gap])
+            flag = "" if within_k else "  <-- uses more routes than K"
+            print(f"{name:16s} cost={cost:.2f} routes={len(routes)} (K={inst['K']}) "
+                  f"time={runtime*1000:.1f} ms gap={gap}{flag}", flush=True)
+        with open(f"{OUT}/cw_runs.csv", "w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f)
+            w.writerow(["instance", "n", "K", "cost", "routes", "within_K", "runtime_s",
+                        "reference", "gap_pct"])
+            w.writerows(rows)
+        print(f"saved to {OUT}/cw_runs.csv")
+        return
 
     # ---------- smoke test: short run + frequent delta verification ----------
     if mode == "test":
