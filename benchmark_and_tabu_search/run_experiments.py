@@ -12,7 +12,6 @@ from benchmark_instances import (BENCHMARKS, load_instance, exact_optimum, DATA_
 
 SEEDS = list(range(1, 11))
 OUT = RESULTS_DIR
-# Final settings chosen after the parameter studies (justify them in the report):
 TS_PARAMS = {"tenure": (10, 25), "neighbor_k": 20}
 
 
