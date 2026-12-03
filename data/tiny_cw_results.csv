@@ -1,0 +1,4 @@
+instance,clinics,routes,total_cost,runtime_seconds,feasibility
+tiny-n7-s107,7,3,325,0.00006640,PASSED
+tiny-n8-s108,8,4,442,0.00007990,PASSED
+tiny-n9-s109,9,3,326,0.00006070,PASSED
