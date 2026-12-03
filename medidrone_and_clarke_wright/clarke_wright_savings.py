@@ -1,6 +1,7 @@
 
 import csv
 import math
+import time
 from pathlib import Path
 
 
@@ -167,11 +168,18 @@ if __name__ == "__main__":
             demands.append(int(row["demand"]))
 
     # Run Clarke-Wright algorithm
+    start_time = time.perf_counter()
+
     routes = clarke_wright(
         distance_matrix,
         demands,
         CAPACITY
     )
+
+    end_time = time.perf_counter()
+    runtime = end_time - start_time
+
+    print(f"Runtime: {runtime:.6f} seconds")
 
     # Calculate vehicle limit
     total_demand = sum(demands)
