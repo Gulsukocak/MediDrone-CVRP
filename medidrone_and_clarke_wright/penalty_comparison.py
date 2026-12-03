@@ -169,6 +169,10 @@ def save_routes(routes, demands, output_path):
 def main():
     project_root = Path(__file__).resolve().parent.parent
     data_folder = project_root / "data"
+    results_folder = project_root / "results"
+
+    # Create results folder if it does not exist
+    results_folder.mkdir(parents=True, exist_ok=True)
 
     clinics, demands = load_instance(
         data_folder / "medidrone_instance.csv"
@@ -210,7 +214,7 @@ def main():
         save_routes(
             routes,
             demands,
-            data_folder / f"routes_P{penalty}.csv"
+            results_folder / f"routes_P{penalty}.csv"
         )
 
         results.append({
@@ -262,7 +266,7 @@ def main():
         raise ValueError("Distance increase does not match the crossing penalty.")
 
     # Save comparison summary
-    summary_path = data_folder / "penalty_comparison_summary.csv"
+    summary_path = results_folder / "penalty_comparison_summary.csv"
 
     with open(summary_path, "w", newline="", encoding="utf-8") as file:
         fieldnames = [
