@@ -1,6 +1,7 @@
 
 import csv
 import math
+import sys
 from pathlib import Path
 
 
@@ -9,6 +10,7 @@ from pathlib import Path
 # ==================================================
 
 CAPACITY = 100
+
 INPUT_DATA = "medidrone_instance.csv"
 INPUT_ROUTES = "routes.csv"
 INPUT_MATRIX = "distance_matrix.csv"
@@ -19,10 +21,14 @@ INPUT_MATRIX = "distance_matrix.csv"
 # ==================================================
 
 def load_demands(data_folder):
+
     demands = [0]
 
     with open(data_folder / INPUT_DATA, "r", encoding="utf-8") as file:
         reader = csv.DictReader(file)
+
+        if reader.fieldnames is None or "demand" not in reader.fieldnames:
+            raise ValueError("The demand column is missing from the instance file.")
 
         for row in reader:
             demand = int(row["demand"])
@@ -45,20 +51,29 @@ def load_demands(data_folder):
 # ==================================================
 
 def load_routes(results_folder):
+
     routes = []
     recorded_demands = []
 
     with open(results_folder / INPUT_ROUTES, "r", encoding="utf-8") as file:
         reader = csv.DictReader(file)
 
+        required_columns = {"clinic_sequence", "total_demand"}
+
+        if reader.fieldnames is None or not required_columns.issubset(reader.fieldnames):
+            raise ValueError("Required columns are missing from routes.csv.")
+
         for row in reader:
+
             route = [
                 int(node)
                 for node in row["clinic_sequence"].split("-")
             ]
 
+            recorded_demand = int(row["total_demand"])
+
             routes.append(route)
-            recorded_demands.append(int(row["total_demand"]))
+            recorded_demands.append(recorded_demand)
 
     if not routes:
         raise ValueError("No routes found.")
@@ -71,12 +86,14 @@ def load_routes(results_folder):
 # ==================================================
 
 def load_distance_matrix(data_folder):
+
     with open(data_folder / INPUT_MATRIX, "r", encoding="utf-8") as file:
         reader = csv.reader(file)
 
         matrix = [
             [float(value) for value in row]
             for row in reader
+            if row
         ]
 
     if not matrix:
@@ -129,7 +146,11 @@ def check_solution(routes, recorded_demands, demands, distance_matrix):
     matrix_diagonal_ok = (
         matrix_values_ok
         and all(
-            math.isclose(distance_matrix[i][i], 0.0, abs_tol=1e-9)
+            math.isclose(
+                distance_matrix[i][i],
+                0.0,
+                abs_tol=1e-9
+            )
             for i in range(num_locations)
         )
     )
@@ -264,16 +285,20 @@ def check_solution(routes, recorded_demands, demands, distance_matrix):
 if __name__ == "__main__":
 
     project_root = Path(__file__).resolve().parent.parent
+
     data_folder = project_root / "data"
     results_folder = project_root / "results"
 
     try:
+
+        # Load input files
         demands = load_demands(data_folder)
 
         routes, recorded_demands = load_routes(results_folder)
 
         distance_matrix = load_distance_matrix(data_folder)
 
+        # Run independent feasibility checks
         results = check_solution(
             routes,
             recorded_demands,
@@ -343,5 +368,11 @@ if __name__ == "__main__":
         print("OVERALL RESULT:", "PASS" if all_checks_passed else "FAIL")
         print("===================================================")
 
-    except (FileNotFoundError, KeyError, ValueError, IndexError) as error:
-        print("Validation error:", error)
+        # Return an error code if any check fails
+        if not all_checks_passed:
+            sys.exit(1)
+
+    except (FileNotFoundError, KeyError, ValueError, IndexError, OverflowError) as error:
+
+        print("\nValidation error:", error)
+        sys.exit(1)
