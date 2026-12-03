@@ -12,12 +12,17 @@ from clarke_wright import clarke_wright, check_capacity
 # ==================================================
 
 project_root = Path(__file__).resolve().parent.parent
+
 data_folder = project_root / "data"
+tiny_folder = data_folder / "tiny"
+results_folder = project_root / "results"
+
+results_folder.mkdir(parents=True, exist_ok=True)
 
 instance_files = [
-    "tiny_7.json",
-    "tiny_8.json",
-    "tiny_9.json"
+    "tiny-n7-s107.json",
+    "tiny-n8-s108.json",
+    "tiny-n9-s109.json"
 ]
 
 results = []
@@ -29,7 +34,7 @@ results = []
 
 for filename in instance_files:
 
-    file_path = data_folder / filename
+    file_path = tiny_folder / filename
 
     with open(file_path, "r", encoding="utf-8") as file:
         instance = json.load(file)
@@ -97,7 +102,7 @@ for filename in instance_files:
 # SAVE RESULTS TO CSV
 # ==================================================
 
-output_path = data_folder / "tiny_cw_results.csv"
+output_path = results_folder / "tiny_cw_results.csv"
 
 with open(output_path, "w", newline="", encoding="utf-8") as file:
 
