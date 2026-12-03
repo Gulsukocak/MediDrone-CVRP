@@ -44,11 +44,11 @@ def load_demands(data_folder):
 # LOAD SAVED ROUTES
 # ==================================================
 
-def load_routes(data_folder):
+def load_routes(results_folder):
     routes = []
     recorded_demands = []
 
-    with open(data_folder / INPUT_ROUTES, "r", encoding="utf-8") as file:
+    with open(results_folder / INPUT_ROUTES, "r", encoding="utf-8") as file:
         reader = csv.DictReader(file)
 
         for row in reader:
@@ -265,11 +265,12 @@ if __name__ == "__main__":
 
     project_root = Path(__file__).resolve().parent.parent
     data_folder = project_root / "data"
+    results_folder = project_root / "results"
 
     try:
         demands = load_demands(data_folder)
 
-        routes, recorded_demands = load_routes(data_folder)
+        routes, recorded_demands = load_routes(results_folder)
 
         distance_matrix = load_distance_matrix(data_folder)
 
