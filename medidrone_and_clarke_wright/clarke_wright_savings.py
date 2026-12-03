@@ -149,6 +149,10 @@ if __name__ == "__main__":
 
     project_root = Path(__file__).resolve().parent.parent
     data_folder = project_root / "data"
+    results_folder = project_root / "results"
+
+    # Create results folder if it does not exist
+    results_folder.mkdir(parents=True, exist_ok=True)
 
     # Read distance matrix
     with open(data_folder / "distance_matrix.csv", "r", encoding="utf-8") as file:
@@ -243,8 +247,8 @@ if __name__ == "__main__":
             f"Demand: {route_demand}"
         )
 
-    # Save routes to CSV
-    output_path = data_folder / "routes.csv"
+    # Save routes to results folder
+    output_path = results_folder / "routes.csv"
 
     with open(output_path, "w", newline="", encoding="utf-8") as file:
         writer = csv.writer(file)
