@@ -22,6 +22,7 @@ OUTPUT_PLOT = "medidrone_routes.png"
 
 project_root = Path(__file__).resolve().parent.parent
 data_folder = project_root / "data"
+results_folder = project_root / "results"
 plots_folder = project_root / "plots"
 
 plots_folder.mkdir(parents=True, exist_ok=True)
@@ -54,7 +55,7 @@ num_clinics = len(clinics)
 
 routes = []
 
-with open(data_folder / INPUT_ROUTES, "r", encoding="utf-8") as file:
+with open(results_folder / INPUT_ROUTES, "r", encoding="utf-8") as file:
     reader = csv.DictReader(file)
 
     for row in reader:
