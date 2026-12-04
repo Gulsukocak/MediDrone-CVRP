@@ -1,0 +1,5 @@
+instance,customers,total_demand,capacity,max_vehicles,vehicles_used,total_distance,bks,gap_percent,runtime_seconds,customer_coverage,capacity_valid,vehicle_limit_valid,feasible
+A-n32-k5.vrp,31,410,100,5,5,827,784,5.48,0.1931,True,True,True,True
+A-n45-k6.vrp,44,593,100,6,6,964,944,2.12,0.5833,True,True,True,True
+A-n60-k9.vrp,59,829,100,9,9,1404,1354,3.69,0.996,True,True,True,True
+A-n80-k10.vrp,79,942,100,10,10,1829,1763,3.74,2.5804,True,True,True,True
