@@ -1,0 +1,17 @@
+instance,customers,total_demand,algorithm,total_distance,bks,gap_percent,vehicles_used,max_vehicles,runtime_seconds,runtime_std_seconds,runtime_min_seconds,runtime_max_seconds,runtime_runs,identical_routes_runs,identical_cost_runs,deterministic,customer_coverage,capacity_valid,vehicle_limit_valid,feasible
+A-n32-k5.vrp,31,410,Classical Clarke-Wright,842,784,7.398,5,5,0.00016238,3.166e-05,0.000142,0.0003198,30,30,30,True,True,True,True,True
+A-n32-k5.vrp,31,410,Clarke-Wright + Fleet Repair,842,784,7.398,5,5,0.00017428,5.913e-05,0.0001418,0.000389,30,30,30,True,True,True,True,True
+A-n32-k5.vrp,31,410,Classical CW + Local Search,827,784,5.4847,5,5,0.02057274,0.00121733,0.0187274,0.0236917,30,30,30,True,True,True,True,True
+A-n32-k5.vrp,31,410,CW + Fleet Repair + Local Search,827,784,5.4847,5,5,0.02032646,0.00107573,0.0181083,0.0231382,30,30,30,True,True,True,True,True
+A-n45-k6.vrp,44,593,Classical Clarke-Wright,997,944,5.6144,7,6,0.00035218,1.546e-05,0.0003401,0.0004237,30,30,30,True,True,True,False,False
+A-n45-k6.vrp,44,593,Clarke-Wright + Fleet Repair,987,944,4.5551,6,6,0.00062993,2.082e-05,0.0006049,0.0006876,30,30,30,True,True,True,True,True
+A-n45-k6.vrp,44,593,Classical CW + Local Search,982,944,4.0254,7,6,0.02872936,0.00542577,0.0255836,0.0568478,30,30,30,True,True,True,False,False
+A-n45-k6.vrp,44,593,CW + Fleet Repair + Local Search,976,944,3.3898,6,6,0.0094241,0.00055865,0.0083947,0.0112005,30,30,30,True,True,True,True,True
+A-n60-k9.vrp,59,829,Classical Clarke-Wright,1408,1354,3.9882,9,9,0.00075038,0.00015744,0.0006185,0.0013448,30,30,30,True,True,True,True,True
+A-n60-k9.vrp,59,829,Clarke-Wright + Fleet Repair,1408,1354,3.9882,9,9,0.00067552,2.932e-05,0.0006291,0.0007559,30,30,30,True,True,True,True,True
+A-n60-k9.vrp,59,829,Classical CW + Local Search,1408,1354,3.9882,9,9,0.01558095,0.0006984,0.0149179,0.0173666,30,30,30,True,True,True,True,True
+A-n60-k9.vrp,59,829,CW + Fleet Repair + Local Search,1408,1354,3.9882,9,9,0.01535529,0.00160414,0.0139936,0.023057,30,30,30,True,True,True,True,True
+A-n80-k10.vrp,79,942,Classical Clarke-Wright,1840,1763,4.3676,10,10,0.00130144,0.00036956,0.0011089,0.0028004,30,30,30,True,True,True,True,True
+A-n80-k10.vrp,79,942,Clarke-Wright + Fleet Repair,1840,1763,4.3676,10,10,0.00122965,8.017e-05,0.0010794,0.0015083,30,30,30,True,True,True,True,True
+A-n80-k10.vrp,79,942,Classical CW + Local Search,1835,1763,4.0839,10,10,0.10701595,0.00205226,0.1025866,0.1095841,30,30,30,True,True,True,True,True
+A-n80-k10.vrp,79,942,CW + Fleet Repair + Local Search,1835,1763,4.0839,10,10,0.10791176,0.00508086,0.1025705,0.129468,30,30,30,True,True,True,True,True
