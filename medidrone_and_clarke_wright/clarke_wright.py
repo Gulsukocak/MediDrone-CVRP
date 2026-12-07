@@ -1,807 +1,888 @@
-import math
-import random
+from __future__ import annotations
+
+from collections import Counter
+from typing import List, Sequence
+
+Route = List[int]
+Routes = List[Route]
 
 
-def route_cost(route, distance_matrix):
-    """Calculate the total distance of a route, including depot returns."""
+# ============================================================
+# COST AND LOAD
+# ============================================================
+
+def route_cost(route: Sequence[int], distance_matrix) -> int:
+    """Distance of Depot -> route -> Depot."""
+
     if not route:
         return 0
 
     total = distance_matrix[0][route[0]]
 
-    for i in range(len(route) - 1):
-        total += distance_matrix[route[i]][route[i + 1]]
+    for a, b in zip(route, route[1:]):
+        total += distance_matrix[a][b]
 
-    total += distance_matrix[route[-1]][0]
-    return total
+    return total + distance_matrix[route[-1]][0]
 
 
-def total_cost(routes, distance_matrix):
-    return sum(
-        route_cost(route, distance_matrix)
-        for route in routes
+def total_cost(routes: Routes, distance_matrix) -> int:
+    """Total distance of all routes."""
+    return sum(route_cost(r, distance_matrix) for r in routes)
+
+
+def calculate_total_cost(routes: Routes, distance_matrix) -> int:
+    """Alias kept for the benchmark script."""
+    return total_cost(routes, distance_matrix)
+
+
+def route_load(route: Sequence[int], demands: Sequence[int]) -> int:
+    """Total demand on a route."""
+    return sum(demands[c] for c in route)
+
+
+# ============================================================
+# INDEPENDENT FEASIBILITY CHECKER
+# ============================================================
+
+def validate_solution(
+    routes: Routes,
+    demands: Sequence[int],
+    capacity: int,
+    max_vehicles: int = None
+) -> dict:
+    """
+    Check:
+    - Every customer exactly once
+    - Capacity per route
+    - Number of routes <= K, if given
+    """
+
+    n_nodes = len(demands)
+    expected = set(range(1, n_nodes))
+
+    visited = [c for r in routes for c in r]
+    counts = Counter(visited)
+
+    coverage_ok = (
+        set(counts) == expected
+        and len(visited) == len(expected)
+        and all(v == 1 for v in counts.values())
     )
 
+    capacity_ok = all(
+        len(r) > 0
+        and all(
+            isinstance(c, int) and 1 <= c < n_nodes
+            for c in r
+        )
+        and route_load(r, demands) <= capacity
+        for r in routes
+    )
 
-def route_load(route, demands):
-    return sum(demands[node] for node in route)
+    vehicle_ok = (
+        max_vehicles is None
+        or len(routes) <= max_vehicles
+    )
 
+    return {
+        "customer_coverage": coverage_ok,
+        "capacity_valid": capacity_ok,
+        "vehicle_limit_valid": vehicle_ok,
+        "feasible": coverage_ok and capacity_ok and vehicle_ok,
+        "vehicles_used": len(routes),
+        "route_loads": [route_load(r, demands) for r in routes],
+    }
+
+
+# ============================================================
+# SAVINGS
+# ============================================================
 
 def calculate_savings(distance_matrix):
-    """Calculate Clarke-Wright savings for every customer pair."""
+    """
+    Calculate all savings (s, i, j), where i < j.
+
+    Sort by decreasing savings.
+    Ties are broken by (i, j) for determinism.
+
+    Complexity:
+    O(n^2) pairs and O(n^2 log n) sorting.
+    """
+
     n = len(distance_matrix)
+    d0 = distance_matrix[0]
     savings = []
 
     for i in range(1, n):
+        row = distance_matrix[i]
+
         for j in range(i + 1, n):
-            saving = (
-                distance_matrix[0][i]
-                + distance_matrix[0][j]
-                - distance_matrix[i][j]
+            savings.append(
+                (d0[i] + d0[j] - row[j], i, j)
             )
 
-            savings.append((saving, i, j))
+    savings.sort(
+        key=lambda t: (-t[0], t[1], t[2])
+    )
 
     return savings
 
 
-def create_initial_routes(
-    distance_matrix,
-    demands,
-    capacity,
-    max_vehicles,
-    rng
-):
-    """Build routes using the Clarke-Wright savings method."""
-    n = len(distance_matrix)
-
-    routes = [
-        [customer]
-        for customer in range(1, n)
-    ]
-
-    route_of = {
-        customer: customer - 1
-        for customer in range(1, n)
-    }
-
-    savings = calculate_savings(distance_matrix)
-
-    # Randomize only equal-saving choices between restarts.
-    rng.shuffle(savings)
-    savings.sort(
-        key=lambda item: item[0],
-        reverse=True
-    )
-
-    for saving, i, j in savings:
-
-        route_i_index = route_of.get(i)
-        route_j_index = route_of.get(j)
-
-        if route_i_index is None or route_j_index is None:
-            continue
-
-        if route_i_index == route_j_index:
-            continue
-
-        route_i = routes[route_i_index]
-        route_j = routes[route_j_index]
-
-        # Customers must be at route endpoints.
-        if i not in (route_i[0], route_i[-1]):
-            continue
-
-        if j not in (route_j[0], route_j[-1]):
-            continue
-
-        if (
-            route_load(route_i, demands)
-            + route_load(route_j, demands)
-            > capacity
-        ):
-            continue
-
-        # Orient the routes so i and j become adjacent.
-        if route_i[-1] != i:
-            route_i.reverse()
-
-        if route_j[0] != j:
-            route_j.reverse()
-
-        merged_route = route_i + route_j
-
-        routes[route_i_index] = merged_route
-        routes[route_j_index] = []
-
-        for customer in merged_route:
-            route_of[customer] = route_i_index
-
-    routes = [
-        route for route in routes
-        if route
-    ]
-
-    return routes
-
-
-def improve_two_opt(route, distance_matrix):
-    """Improve the order of customers inside one route."""
-    improved = True
-
-    while improved:
-        improved = False
-        best_delta = 0
-        best_move = None
-
-        current_cost = route_cost(
-            route,
-            distance_matrix
-        )
-
-        for i in range(len(route) - 1):
-            for j in range(i + 1, len(route)):
-
-                candidate = (
-                    route[:i]
-                    + route[i:j + 1][::-1]
-                    + route[j + 1:]
-                )
-
-                candidate_cost = route_cost(
-                    candidate,
-                    distance_matrix
-                )
-
-                delta = candidate_cost - current_cost
-
-                if delta < best_delta:
-                    best_delta = delta
-                    best_move = candidate
-
-        if best_move is not None:
-            route = best_move
-            improved = True
-
-    return route
-
-
-def improve_relocate(
-    routes,
-    distance_matrix,
-    demands,
-    capacity
-):
-    """Move one customer to another route when this reduces total distance."""
-    best_delta = 0
-    best_routes = None
-
-    current_cost = total_cost(
-        routes,
-        distance_matrix
-    )
-
-    for source_index in range(len(routes)):
-        source_route = routes[source_index]
-
-        for customer_position, customer in enumerate(source_route):
-
-            for target_index in range(len(routes)):
-
-                if source_index == target_index:
-                    continue
-
-                target_route = routes[target_index]
-
-                if (
-                    route_load(target_route, demands)
-                    + demands[customer]
-                    > capacity
-                ):
-                    continue
-
-                new_source = (
-                    source_route[:customer_position]
-                    + source_route[customer_position + 1:]
-                )
-
-                # Try every insertion position in the target route.
-                for insert_position in range(len(target_route) + 1):
-
-                    new_target = (
-                        target_route[:insert_position]
-                        + [customer]
-                        + target_route[insert_position:]
-                    )
-
-                    candidate = [
-                        route[:]
-                        for route in routes
-                    ]
-
-                    if new_source:
-                        candidate[source_index] = new_source
-                    else:
-                        candidate[source_index] = []
-
-                    candidate[target_index] = new_target
-
-                    candidate = [
-                        route for route in candidate
-                        if route
-                    ]
-
-                    candidate_cost = total_cost(
-                        candidate,
-                        distance_matrix
-                    )
-
-                    delta = candidate_cost - current_cost
-
-                    if delta < best_delta:
-                        best_delta = delta
-                        best_routes = candidate
-
-    if best_routes is not None:
-        return best_routes, True
-
-    return routes, False
-
-
-def improve_swap(
-    routes,
-    distance_matrix,
-    demands,
-    capacity
-):
-    """Swap customers between two routes when this reduces total distance."""
-    best_delta = 0
-    best_routes = None
-
-    current_cost = total_cost(
-        routes,
-        distance_matrix
-    )
-
-    for route_a_index in range(len(routes)):
-
-        for route_b_index in range(
-            route_a_index + 1,
-            len(routes)
-        ):
-
-            route_a = routes[route_a_index]
-            route_b = routes[route_b_index]
-
-            load_a = route_load(route_a, demands)
-            load_b = route_load(route_b, demands)
-
-            for pos_a, customer_a in enumerate(route_a):
-
-                for pos_b, customer_b in enumerate(route_b):
-
-                    new_load_a = (
-                        load_a
-                        - demands[customer_a]
-                        + demands[customer_b]
-                    )
-
-                    new_load_b = (
-                        load_b
-                        - demands[customer_b]
-                        + demands[customer_a]
-                    )
-
-                    if new_load_a > capacity or new_load_b > capacity:
-                        continue
-
-                    new_a = route_a[:]
-                    new_b = route_b[:]
-
-                    new_a[pos_a] = customer_b
-                    new_b[pos_b] = customer_a
-
-                    candidate = [
-                        route[:]
-                        for route in routes
-                    ]
-
-                    candidate[route_a_index] = new_a
-                    candidate[route_b_index] = new_b
-
-                    candidate_cost = total_cost(
-                        candidate,
-                        distance_matrix
-                    )
-
-                    delta = candidate_cost - current_cost
-
-                    if delta < best_delta:
-                        best_delta = delta
-                        best_routes = candidate
-
-    if best_routes is not None:
-        return best_routes, True
-
-    return routes, False
-
-
-def improve_or_opt(
-    routes,
-    distance_matrix,
-    demands,
-    capacity,
-    max_segment_size=3
-):
-    """
-    Relocate a consecutive segment of 2 or 3 customers.
-
-    The segment keeps its internal order.
-    Moves may be within the same route or between different routes.
-    Only feasible, strictly improving moves are accepted.
-    """
-    routes = [
-        route[:]
-        for route in routes
-    ]
-
-    current_cost = total_cost(
-        routes,
-        distance_matrix
-    )
-
-    best_delta = 0.0
-    best_routes = None
-
-    for source_index, source_route in enumerate(routes):
-
-        max_size = min(
-            max_segment_size,
-            len(source_route)
-        )
-
-        for segment_size in range(2, max_size + 1):
-
-            for start in range(
-                len(source_route) - segment_size + 1
-            ):
-
-                segment = source_route[
-                    start:start + segment_size
-                ]
-
-                segment_demand = route_load(
-                    segment,
-                    demands
-                )
-
-                reduced_source = (
-                    source_route[:start]
-                    + source_route[start + segment_size:]
-                )
-
-                # Try inserting the segment into every route.
-                for target_index, target_route in enumerate(routes):
-
-                    if target_index != source_index:
-
-                        if (
-                            route_load(target_route, demands)
-                            + segment_demand
-                            > capacity
-                        ):
-                            continue
-
-                    base_routes = [
-                        route[:]
-                        for route in routes
-                    ]
-
-                    if target_index == source_index:
-
-                        base_routes[source_index] = reduced_source
-                        insertion_base = reduced_source
-
-                    else:
-                        insertion_base = target_route
-
-                    for insert_position in range(
-                        len(insertion_base) + 1
-                    ):
-
-                        candidate_route = (
-                            insertion_base[:insert_position]
-                            + segment
-                            + insertion_base[insert_position:]
-                        )
-
-                        # Skip placements that recreate the original route.
-                        if (
-                            target_index == source_index
-                            and candidate_route == source_route
-                        ):
-                            continue
-
-                        candidate = [
-                            route[:]
-                            for route in base_routes
-                        ]
-
-                        if target_index == source_index:
-
-                            candidate[source_index] = candidate_route
-
-                        else:
-
-                            candidate[source_index] = reduced_source
-                            candidate[target_index] = candidate_route
-
-                        candidate = [
-                            route for route in candidate
-                            if route
-                        ]
-
-                        # Keep the fleet size unchanged or reduce it.
-                        if len(candidate) > len(routes):
-                            continue
-
-                        candidate_cost = total_cost(
-                            candidate,
-                            distance_matrix
-                        )
-
-                        delta = candidate_cost - current_cost
-
-                        if delta < best_delta - 1e-9:
-                            best_delta = delta
-                            best_routes = candidate
-
-    if best_routes is not None:
-        return best_routes, True
-
-    return routes, False
-
-
-def improve_two_opt_star(
-    routes,
-    distance_matrix,
-    demands,
-    capacity
-):
-    """
-    Exchange the tail segments of two different routes.
-    Accept only capacity-feasible and improving moves.
-    """
-    current_cost = total_cost(
-        routes,
-        distance_matrix
-    )
-
-    best_delta = 0.0
-    best_routes = None
-
-    for route_a_index in range(len(routes)):
-        for route_b_index in range(route_a_index + 1, len(routes)):
-
-            route_a = routes[route_a_index]
-            route_b = routes[route_b_index]
-
-            # Cut after each customer and exchange the remaining tails.
-            for i in range(len(route_a)):
-                for j in range(len(route_b)):
-
-                    new_a = route_a[:i + 1] + route_b[j + 1:]
-                    new_b = route_b[:j + 1] + route_a[i + 1:]
-
-                    if route_load(new_a, demands) > capacity:
-                        continue
-
-                    if route_load(new_b, demands) > capacity:
-                        continue
-
-                    candidate = [
-                        route[:] for route in routes
-                    ]
-
-                    candidate[route_a_index] = new_a
-                    candidate[route_b_index] = new_b
-
-                    candidate_cost = total_cost(
-                        candidate,
-                        distance_matrix
-                    )
-
-                    delta = candidate_cost - current_cost
-
-                    if delta < best_delta - 1e-9:
-                        best_delta = delta
-                        best_routes = candidate
-
-    if best_routes is not None:
-        return best_routes, True
-
-    return routes, False
-
-
-def local_search(
-    routes,
-    distance_matrix,
-    demands,
-    capacity,
-    max_vehicles
-):
-    """Apply 2-opt, relocate, swap, Or-opt and 2-opt*."""
-    routes = [
-        route[:]
-        for route in routes
-    ]
-
-    # First improve each route internally.
-    routes = [
-        improve_two_opt(route, distance_matrix)
-        for route in routes
-    ]
-
-    routes = [
-        route for route in routes
-        if route
-    ]
-
-    improved = True
-
-    while improved:
-        improved = False
-
-        # Try relocate first.
-        routes, changed = improve_relocate(
-            routes,
-            distance_matrix,
-            demands,
-            capacity
-        )
-
-        if changed:
-            improved = True
-            continue
-
-        # Then try swap.
-        routes, changed = improve_swap(
-            routes,
-            distance_matrix,
-            demands,
-            capacity
-        )
-
-        if changed:
-            improved = True
-            continue
-
-        # Try moving consecutive groups of 2 or 3 customers.
-        routes, changed = improve_or_opt(
-            routes,
-            distance_matrix,
-            demands,
-            capacity
-        )
-
-        if changed:
-            improved = True
-            continue
-
-        # Try 2-opt* between different routes.
-        routes, changed = improve_two_opt_star(
-            routes,
-            distance_matrix,
-            demands,
-            capacity
-        )
-
-        if changed:
-            improved = True
-            continue
-
-        # Recheck 2-opt after inter-route changes.
-        new_routes = [
-            improve_two_opt(route, distance_matrix)
-            for route in routes
-        ]
-
-        if (
-            total_cost(new_routes, distance_matrix)
-            < total_cost(routes, distance_matrix)
-        ):
-            routes = new_routes
-            improved = True
-
-    return routes
-
-
-def is_feasible(
-    routes,
-    demands,
-    capacity,
-    max_vehicles
-):
-    """Check capacity, fleet size and customer coverage."""
-    if len(routes) > max_vehicles:
-        return False
-
-    expected_customers = set(
-        range(1, len(demands))
-    )
-
-    visited_customers = []
-
-    for route in routes:
-
-        if not route:
-            return False
-
-        if route_load(route, demands) > capacity:
-            return False
-
-        visited_customers.extend(route)
-
-    return (
-        len(visited_customers) == len(expected_customers)
-        and set(visited_customers) == expected_customers
-    )
-
+# ============================================================
+# CLASSICAL CLARKE-WRIGHT (PARALLEL VERSION)
+# ============================================================
 
 def clarke_wright(
     distance_matrix,
-    demands,
-    capacity,
-    max_vehicles=None,
-    restarts=30,
-    seed=42
-):
+    demands: Sequence[int],
+    capacity: int
+) -> Routes:
     """
-    Clarke-Wright Savings Algorithm + Local Search.
+    Classical parallel Clarke-Wright savings algorithm.
 
-    Depot index: 0
-    Return format: customer indices only.
+    Returns routes of customer indices (depot excluded).
+    The route count is NOT forced to respect fleet size K.
     """
 
-    n = len(distance_matrix)
+    n_nodes = len(demands)
 
-    # 1. Basic input validation
-    if n != len(demands):
-        raise ValueError(
-            "Distance matrix and demands must have the same size."
-        )
+    if n_nodes < 2:
+        raise ValueError("At least one customer is required.")
 
-    if n < 2:
+    if len(distance_matrix) != n_nodes:
         raise ValueError(
-            "At least one customer is required."
+            "Distance matrix and demands sizes do not match."
         )
 
     if capacity <= 0:
+        raise ValueError("Vehicle capacity must be positive.")
+
+    if any(q > capacity for q in demands[1:]):
         raise ValueError(
-            "Vehicle capacity must be positive."
+            "A customer demand exceeds vehicle capacity."
         )
 
-    if demands[0] != 0:
-        raise ValueError(
-            "Depot demand must be 0."
+    # One route per customer. Route ID = customer - 1.
+    routes: List[Route] = [
+        [c] for c in range(1, n_nodes)
+    ]
+
+    loads = [
+        demands[c] for c in range(1, n_nodes)
+    ]
+
+    route_of = {
+        c: c - 1 for c in range(1, n_nodes)
+    }
+
+    # Savings, sorted decreasingly; then greedy merging.
+    for _, i, j in calculate_savings(distance_matrix):
+
+        ri, rj = route_of[i], route_of[j]
+
+        if ri == rj:
+            continue
+
+        route_i = routes[ri]
+        route_j = routes[rj]
+
+        # Both customers must be route endpoints.
+        if i != route_i[0] and i != route_i[-1]:
+            continue
+
+        if j != route_j[0] and j != route_j[-1]:
+            continue
+
+        # Capacity-feasible merge.
+        if loads[ri] + loads[rj] > capacity:
+            continue
+
+        left = (
+            route_i
+            if route_i[-1] == i
+            else route_i[::-1]
         )
 
-    if any(demand < 0 for demand in demands):
-        raise ValueError(
-            "Demands cannot be negative."
+        right = (
+            route_j
+            if route_j[0] == j
+            else route_j[::-1]
         )
 
-    if any(
-        demand > capacity
-        for demand in demands[1:]
-    ):
-        raise ValueError(
-            "At least one customer demand exceeds vehicle capacity."
-        )
+        merged = left + right
 
-    # 2. Validate distance matrix
-    for i in range(n):
+        routes[ri] = merged
+        loads[ri] += loads[rj]
 
-        if len(distance_matrix[i]) != n:
-            raise ValueError(
-                "Distance matrix must be square."
+        routes[rj] = []
+        loads[rj] = 0
+
+        for c in merged:
+            route_of[c] = ri
+
+    return [r for r in routes if r]
+
+
+# ============================================================
+# CLARKE-WRIGHT + FLEET REPAIR
+# ============================================================
+
+def _insertion_delta(route, pos, customer, D):
+
+    prev_node = route[pos - 1] if pos > 0 else 0
+    next_node = route[pos] if pos < len(route) else 0
+
+    return (
+        D[prev_node][customer]
+        + D[customer][next_node]
+        - D[prev_node][next_node]
+    )
+
+
+def _removal_gain(route, pos, D):
+
+    customer = route[pos]
+    prev_node = route[pos - 1] if pos > 0 else 0
+    next_node = (
+        route[pos + 1]
+        if pos + 1 < len(route)
+        else 0
+    )
+
+    return (
+        D[prev_node][customer]
+        + D[customer][next_node]
+        - D[prev_node][next_node]
+    )
+
+
+def _overload(loads, capacity):
+    return sum(
+        max(0, load - capacity)
+        for load in loads
+    )
+
+
+def _repair_attempt(
+    routes,
+    D,
+    demands,
+    capacity,
+    max_vehicles,
+    max_iterations,
+    tabu_tenure
+):
+
+    work = [r[:] for r in routes]
+
+    # Step 1: dissolve the lightest surplus routes.
+    while len(work) > max_vehicles:
+
+        work.sort(
+            key=lambda r: (
+                route_load(r, demands),
+                min(r)
             )
-
-        for j in range(n):
-
-            distance = distance_matrix[i][j]
-
-            if not math.isfinite(distance) or distance < 0:
-                raise ValueError(
-                    "Distances must be finite and non-negative."
-                )
-
-            if not math.isclose(
-                distance,
-                distance_matrix[j][i],
-                rel_tol=1e-9,
-                abs_tol=1e-9
-            ):
-                raise ValueError(
-                    "Distance matrix must be symmetric."
-                )
-
-    # 3. Set default vehicle limit
-    if max_vehicles is None:
-
-        total_demand = sum(demands[1:])
-
-        max_vehicles = (
-            math.ceil(total_demand / capacity) + 1
         )
+
+        victim = work.pop(0)
+
+        for customer in sorted(
+            victim,
+            key=lambda c: (-D[0][c], c)
+        ):
+
+            best = None
+
+            for ri, route in enumerate(work):
+
+                load = route_load(route, demands)
+
+                over = max(
+                    0,
+                    load + demands[customer] - capacity
+                )
+
+                for pos in range(len(route) + 1):
+
+                    key = (
+                        over,
+                        _insertion_delta(
+                            route, pos, customer, D
+                        ),
+                        ri,
+                        pos
+                    )
+
+                    if best is None or key < best:
+                        best = key
+
+            if best is None:
+                return None
+
+            _, _, ri, pos = best
+
+            work[ri].insert(pos, customer)
+
+    loads = [
+        route_load(r, demands)
+        for r in work
+    ]
+
+    over = _overload(loads, capacity)
+
+    if over == 0:
+        return work
+
+    # Step 2: tabu search to remove capacity overload.
+    tabu = {}
+    K = len(work)
+
+    for it in range(max_iterations):
+
+        best_move = None
+
+        # ----------------------------------------------------
+        # RELOCATE FROM OVERLOADED ROUTES
+        # ----------------------------------------------------
+
+        for a in range(K):
+
+            if loads[a] <= capacity:
+                continue
+
+            for pa, c in enumerate(work[a]):
+
+                gain = _removal_gain(work[a], pa, D)
+                q = demands[c]
+
+                for b in range(K):
+
+                    if (
+                        b == a
+                        or tabu.get((c, b), -1) > it
+                    ):
+                        continue
+
+                    new_over = (
+                        over
+                        - max(0, loads[a] - capacity)
+                        - max(0, loads[b] - capacity)
+                        + max(0, loads[a] - q - capacity)
+                        + max(0, loads[b] + q - capacity)
+                    )
+
+                    ins = min(
+                        (
+                            _insertion_delta(
+                                work[b], pb, c, D
+                            ),
+                            pb
+                        )
+                        for pb in range(len(work[b]) + 1)
+                    )
+
+                    key = (
+                        new_over,
+                        ins[0] - gain,
+                        0,
+                        a,
+                        pa,
+                        b,
+                        ins[1]
+                    )
+
+                    if best_move is None or key < best_move:
+                        best_move = key
+
+        # ----------------------------------------------------
+        # SWAPS INVOLVING AN OVERLOADED ROUTE
+        # ----------------------------------------------------
+
+        for a in range(K):
+
+            for b in range(a + 1, K):
+
+                if (
+                    loads[a] <= capacity
+                    and loads[b] <= capacity
+                ):
+                    continue
+
+                ra = work[a]
+                rb = work[b]
+
+                for pa, ca in enumerate(ra):
+
+                    for pb, cb in enumerate(rb):
+
+                        if (
+                            tabu.get((ca, b), -1) > it
+                            or tabu.get((cb, a), -1) > it
+                        ):
+                            continue
+
+                        na = (
+                            loads[a]
+                            - demands[ca]
+                            + demands[cb]
+                        )
+
+                        nb = (
+                            loads[b]
+                            - demands[cb]
+                            + demands[ca]
+                        )
+
+                        new_over = (
+                            over
+                            - max(0, loads[a] - capacity)
+                            - max(0, loads[b] - capacity)
+                            + max(0, na - capacity)
+                            + max(0, nb - capacity)
+                        )
+
+                        a1 = ra[pa - 1] if pa > 0 else 0
+                        a2 = (
+                            ra[pa + 1]
+                            if pa + 1 < len(ra)
+                            else 0
+                        )
+
+                        b1 = rb[pb - 1] if pb > 0 else 0
+                        b2 = (
+                            rb[pb + 1]
+                            if pb + 1 < len(rb)
+                            else 0
+                        )
+
+                        delta = (
+                            D[a1][cb]
+                            + D[cb][a2]
+                            - D[a1][ca]
+                            - D[ca][a2]
+                            + D[b1][ca]
+                            + D[ca][b2]
+                            - D[b1][cb]
+                            - D[cb][b2]
+                        )
+
+                        key = (
+                            new_over,
+                            delta,
+                            1,
+                            a,
+                            pa,
+                            b,
+                            pb
+                        )
+
+                        if best_move is None or key < best_move:
+                            best_move = key
+
+        if best_move is None:
+            return None
+
+        _, _, kind, a, pa, b, pb = best_move
+
+        if kind == 0:
+
+            c = work[a].pop(pa)
+            work[b].insert(pb, c)
+
+            tabu[(c, a)] = it + tabu_tenure
+
+        else:
+
+            ca = work[a][pa]
+            cb = work[b][pb]
+
+            work[a][pa], work[b][pb] = cb, ca
+
+            tabu[(ca, a)] = it + tabu_tenure
+            tabu[(cb, b)] = it + tabu_tenure
+
+        loads = [
+            route_load(r, demands)
+            for r in work
+        ]
+
+        over = _overload(loads, capacity)
+
+        if over == 0:
+            return work
+
+    return None
+
+
+def clarke_wright_fleet_repair(
+    distance_matrix,
+    demands: Sequence[int],
+    capacity: int,
+    max_vehicles: int
+) -> Routes:
+    """
+    Clarke-Wright followed by deterministic fleet repair.
+
+    If classical Clarke-Wright already uses <= K routes,
+    its result is returned unchanged.
+
+    Raises RuntimeError if no K-route solution is found.
+    """
 
     if (
         not isinstance(max_vehicles, int)
         or max_vehicles < 1
     ):
         raise ValueError(
-            "Maximum vehicle count must be a positive integer."
+            "max_vehicles must be a positive integer."
         )
 
-    if (
-        not isinstance(restarts, int)
-        or restarts < 1
-    ):
+    if sum(demands[1:]) > max_vehicles * capacity:
         raise ValueError(
-            "Restarts must be a positive integer."
+            "Total demand exceeds total fleet capacity."
         )
 
-    # 4. Run multiple randomized attempts
-    rng = random.Random(seed)
+    routes = clarke_wright(
+        distance_matrix,
+        demands,
+        capacity
+    )
 
-    best_feasible_routes = None
-    best_feasible_cost = float("inf")
+    if len(routes) <= max_vehicles:
+        return routes
 
-    for _ in range(restarts):
+    # Deterministic retries with different tabu tenures.
+    for tenure in (12, 7, 20, 30, 5):
 
-        routes = create_initial_routes(
+        repaired = _repair_attempt(
+            routes,
             distance_matrix,
             demands,
             capacity,
             max_vehicles,
-            rng
+            5000,
+            tenure
         )
 
-        routes = local_search(
-            routes,
-            distance_matrix,
-            demands,
-            capacity,
-            max_vehicles
+        if repaired is not None:
+            repaired.sort(key=lambda r: min(r))
+            return repaired
+
+    raise RuntimeError(
+        "Fleet repair could not find a feasible solution with "
+        f"{max_vehicles} routes."
+    )
+
+
+# ============================================================
+# CLARKE-WRIGHT + FLEET REPAIR + LOCAL SEARCH
+# ============================================================
+
+def local_search(
+    routes: Routes,
+    distance_matrix,
+    demands: Sequence[int],
+    capacity: int,
+    max_vehicles: int = None,
+    max_iterations: int = 100
+) -> Routes:
+    """
+    Deterministic best-improvement local search.
+
+    Moves:
+    1. Inter-route Relocate
+    2. Inter-route Swap
+    3. Intra-route 2-opt
+
+    Every accepted solution preserves customer coverage,
+    capacity and (when supplied) the fleet-size limit.
+
+    This is an additional local-search baseline.
+    It is NOT the O(1)-delta Tabu Search required in Task 5.
+    """
+
+    if max_iterations < 0:
+        raise ValueError(
+            "max_iterations cannot be negative."
         )
 
-        # 5. Accept only feasible solutions
-        if is_feasible(
-            routes,
-            demands,
-            capacity,
-            max_vehicles
+    if max_vehicles is not None:
+
+        if (
+            not isinstance(max_vehicles, int)
+            or max_vehicles < 1
         ):
-
-            cost = total_cost(
-                routes,
-                distance_matrix
+            raise ValueError(
+                "max_vehicles must be a positive integer."
             )
 
-            if cost < best_feasible_cost:
+    current = [
+        route[:]
+        for route in routes
+    ]
 
-                best_feasible_cost = cost
+    initial_check = validate_solution(
+        current,
+        demands,
+        capacity,
+        max_vehicles
+    )
 
-                best_feasible_routes = [
-                    route[:]
-                    for route in routes
-                ]
-
-    # 6. Never return an infeasible solution silently
-    if best_feasible_routes is None:
-        raise RuntimeError(
-            "No feasible solution found. "
-            "Try increasing restarts or checking the vehicle limit."
+    if not initial_check["feasible"]:
+        raise ValueError(
+            "Local search requires a feasible starting solution. "
+            f"Validation result: {initial_check}"
         )
 
-    return best_feasible_routes
+    current_cost = total_cost(
+        current,
+        distance_matrix
+    )
+
+    for _ in range(max_iterations):
+
+        best_routes = None
+        best_cost = current_cost
+
+        # ----------------------------------------------------
+        # MOVE 1: INTER-ROUTE RELOCATE
+        # ----------------------------------------------------
+
+        for a in range(len(current)):
+
+            for pos_a, customer in enumerate(current[a]):
+
+                demand_customer = demands[customer]
+
+                for b in range(len(current)):
+
+                    if a == b:
+                        continue
+
+                    load_b = route_load(
+                        current[b],
+                        demands
+                    )
+
+                    if load_b + demand_customer > capacity:
+                        continue
+
+                    for pos_b in range(len(current[b]) + 1):
+
+                        candidate = [
+                            route[:]
+                            for route in current
+                        ]
+
+                        moved_customer = candidate[a].pop(pos_a)
+
+                        # Insert into the original target route index.
+                        # The source route is removed only afterwards.
+                        candidate[b].insert(
+                            pos_b,
+                            moved_customer
+                        )
+
+                        # Remove the empty source route exactly once.
+                        if not candidate[a]:
+                            candidate.pop(a)
+
+                        candidate_cost = total_cost(
+                            candidate,
+                            distance_matrix
+                        )
+
+                        if candidate_cost < best_cost - 1e-9:
+
+                            check = validate_solution(
+                                candidate,
+                                demands,
+                                capacity,
+                                max_vehicles
+                            )
+
+                            if check["feasible"]:
+                                best_cost = candidate_cost
+                                best_routes = candidate
+
+        # ----------------------------------------------------
+        # MOVE 2: INTER-ROUTE SWAP
+        # ----------------------------------------------------
+
+        for a in range(len(current)):
+
+            for b in range(a + 1, len(current)):
+
+                route_a = current[a]
+                route_b = current[b]
+
+                load_a = route_load(route_a, demands)
+                load_b = route_load(route_b, demands)
+
+                for pos_a, customer_a in enumerate(route_a):
+
+                    for pos_b, customer_b in enumerate(route_b):
+
+                        new_load_a = (
+                            load_a
+                            - demands[customer_a]
+                            + demands[customer_b]
+                        )
+
+                        new_load_b = (
+                            load_b
+                            - demands[customer_b]
+                            + demands[customer_a]
+                        )
+
+                        if (
+                            new_load_a > capacity
+                            or new_load_b > capacity
+                        ):
+                            continue
+
+                        candidate = [
+                            route[:]
+                            for route in current
+                        ]
+
+                        candidate[a][pos_a] = customer_b
+                        candidate[b][pos_b] = customer_a
+
+                        candidate_cost = total_cost(
+                            candidate,
+                            distance_matrix
+                        )
+
+                        if candidate_cost < best_cost - 1e-9:
+
+                            check = validate_solution(
+                                candidate,
+                                demands,
+                                capacity,
+                                max_vehicles
+                            )
+
+                            if check["feasible"]:
+                                best_cost = candidate_cost
+                                best_routes = candidate
+
+        # ----------------------------------------------------
+        # MOVE 3: INTRA-ROUTE 2-OPT
+        # ----------------------------------------------------
+
+        for route_index, route in enumerate(current):
+
+            if len(route) < 3:
+                continue
+
+            for i in range(len(route) - 1):
+
+                for j in range(i + 1, len(route)):
+
+                    candidate = [
+                        r[:]
+                        for r in current
+                    ]
+
+                    candidate[route_index][i:j + 1] = (
+                        candidate[route_index][i:j + 1][::-1]
+                    )
+
+                    candidate_cost = total_cost(
+                        candidate,
+                        distance_matrix
+                    )
+
+                    if candidate_cost < best_cost - 1e-9:
+
+                        check = validate_solution(
+                            candidate,
+                            demands,
+                            capacity,
+                            max_vehicles
+                        )
+
+                        if check["feasible"]:
+                            best_cost = candidate_cost
+                            best_routes = candidate
+
+        # No improving move exists: local optimum reached.
+        if best_routes is None:
+            break
+
+        current = best_routes
+        current_cost = best_cost
+
+    final_check = validate_solution(
+        current,
+        demands,
+        capacity,
+        max_vehicles
+    )
+
+    if not final_check["feasible"]:
+        raise RuntimeError(
+            "Local search produced an invalid solution: "
+            f"{final_check}"
+        )
+
+    return current
+
+
+def clarke_wright_fleet_repair_local_search(
+    distance_matrix,
+    demands: Sequence[int],
+    capacity: int,
+    max_vehicles: int,
+    max_iterations: int = 100
+) -> Routes:
+    """
+    Full improvement pipeline:
+
+        Classical Clarke-Wright
+                  |
+                  v
+             Fleet Repair
+                  |
+                  v
+       Local Search (Relocate + Swap + 2-opt)
+    """
+
+    repaired_routes = clarke_wright_fleet_repair(
+        distance_matrix,
+        demands,
+        capacity,
+        max_vehicles
+    )
+
+    improved_routes = local_search(
+        repaired_routes,
+        distance_matrix,
+        demands,
+        capacity,
+        max_vehicles=max_vehicles,
+        max_iterations=max_iterations
+    )
+
+    return improved_routes
+
+
+# ============================================================
+# MODULE INFO
+# ============================================================
+
+if __name__ == "__main__":
+
+    print("MediDrone classical Clarke-Wright module")
+    print("Functions:")
+    print("  - clarke_wright")
+    print("  - clarke_wright_fleet_repair")
+    print("  - local_search")
+    print("  - clarke_wright_fleet_repair_local_search")
+    print("  - calculate_savings")
+    print("  - route_cost")
+    print("  - total_cost")
+    print("  - route_load")
+    print("  - validate_solution")
