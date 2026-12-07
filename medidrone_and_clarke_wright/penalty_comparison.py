@@ -7,13 +7,20 @@ from pathlib import Path
 from clarke_wright import clarke_wright
 
 
-# Project parameters
+# ==================================================
+# PROJECT PARAMETERS
+# ==================================================
+
 DEPOT = (500, 500)
 BOSPHORUS_X = 500
 CAPACITY = 100
 PENALTIES = [0, 150]
 DEFAULT_PENALTY = 150
 
+
+# ==================================================
+# LOCATION HELPERS
+# ==================================================
 
 def get_side(point):
     return "Europe" if point[0] < BOSPHORUS_X else "Asia"
@@ -33,6 +40,10 @@ def get_project_root():
         "Check your project folder structure."
     )
 
+
+# ==================================================
+# LOAD INSTANCE
+# ==================================================
 
 def load_instance(file_path):
     clinics = []
@@ -88,6 +99,10 @@ def load_instance(file_path):
     return clinics, demands
 
 
+# ==================================================
+# DISTANCE MATRIX
+# ==================================================
+
 def create_distance_matrix(clinics, penalty):
     if not math.isfinite(penalty) or penalty < 0:
         raise ValueError(
@@ -116,6 +131,10 @@ def create_distance_matrix(clinics, penalty):
     return matrix
 
 
+# ==================================================
+# DISTANCE CALCULATIONS
+# ==================================================
+
 def calculate_total_distance(routes, matrix):
     total = 0.0
 
@@ -142,6 +161,10 @@ def calculate_base_distance(routes, locations):
     return total
 
 
+# ==================================================
+# BOSPHORUS CROSSING ANALYSIS
+# ==================================================
+
 def count_crossings(routes, locations):
     crossing_routes = 0
     crossing_legs = 0
@@ -161,12 +184,13 @@ def count_crossings(routes, locations):
     return crossing_routes, crossing_legs
 
 
-def validate_solution(routes, demands, clinic_count, vehicle_limit):
+# ==================================================
+# SOLUTION VALIDATION
+# ==================================================
+
+def validate_solution(routes, demands, clinic_count):
     expected_clinics = set(range(1, clinic_count + 1))
     visited = []
-
-    if len(routes) > vehicle_limit:
-        raise ValueError("Vehicle limit exceeded.")
 
     for route in routes:
 
@@ -196,12 +220,20 @@ def validate_solution(routes, demands, clinic_count, vehicle_limit):
     return True
 
 
+# ==================================================
+# ROUTE HELPERS
+# ==================================================
+
 def get_customer_groups(routes):
     return sorted(
         tuple(sorted(route[1:-1]))
         for route in routes
     )
 
+
+# ==================================================
+# SAVE FUNCTIONS
+# ==================================================
 
 def save_matrix(matrix, output_path):
     with open(output_path, "w", newline="", encoding="utf-8") as file:
@@ -232,6 +264,10 @@ def save_routes(routes, demands, output_path):
             ])
 
 
+# ==================================================
+# MAIN
+# ==================================================
+
 def main():
     project_root = get_project_root()
 
@@ -258,17 +294,13 @@ def main():
 
         matrix = create_distance_matrix(clinics, penalty)
 
-        # Measure the runtime of the Clarke-Wright algorithm.
-        # Includes all 30 restarts and local-search improvements.
+        # Run ONLY the classical Clarke-Wright algorithm.
         start_time = time.perf_counter()
 
         customer_routes = clarke_wright(
             matrix,
             demands,
-            CAPACITY,
-            max_vehicles=vehicle_limit,
-            restarts=30,
-            seed=42
+            CAPACITY
         )
 
         algorithm_runtime = time.perf_counter() - start_time
@@ -279,11 +311,12 @@ def main():
             for route in customer_routes
         ]
 
+        # Validate capacity and customer coverage.
+        # Classical Clarke-Wright is allowed to exceed K.
         validate_solution(
             routes,
             demands,
-            len(clinics),
-            vehicle_limit
+            len(clinics)
         )
 
         total_distance = calculate_total_distance(
@@ -329,8 +362,11 @@ def main():
 
         result = {
             "penalty": penalty,
+            "algorithm": "Classical Clarke-Wright",
             "algorithm_runtime_seconds": round(algorithm_runtime, 6),
             "routes": len(routes),
+            "vehicle_limit": vehicle_limit,
+            "vehicle_limit_exceeded": len(routes) > vehicle_limit,
             "total_distance": round(total_distance, 2),
             "base_distance": round(base_distance, 2),
             "penalty_cost": round(penalty_cost, 2),
@@ -340,17 +376,19 @@ def main():
 
         results.append(result)
 
+        print("Algorithm: Classical Clarke-Wright")
         print("Number of clinics:", len(clinics))
         print("Total demand:", total_demand)
-        print("Vehicle limit:", vehicle_limit)
+        print("Vehicle limit K:", vehicle_limit)
         print("Algorithm runtime (seconds):", round(algorithm_runtime, 6))
         print("Number of routes:", len(routes))
+        print("Vehicle limit exceeded:", len(routes) > vehicle_limit)
         print("Total distance:", round(total_distance, 2))
         print("Base distance:", round(base_distance, 2))
         print("Crossing penalty cost:", round(penalty_cost, 2))
         print("Routes crossing the Bosphorus:", crossing_routes)
         print("Total crossing legs:", crossing_legs)
-        print("Feasibility validation: PASSED")
+        print("Capacity and coverage validation: PASSED")
         print("Distance decomposition: PASSED")
 
         # Save the default scenario for other project files.
@@ -367,7 +405,10 @@ def main():
                 results_folder / "routes.csv"
             )
 
-    # Compare customer assignments between scenarios.
+    # ==================================================
+    # COMPARE PENALTY SCENARIOS
+    # ==================================================
+
     same_customer_groups = (
         get_customer_groups(solutions[PENALTIES[0]])
         == get_customer_groups(solutions[PENALTIES[1]])
@@ -390,40 +431,44 @@ def main():
 
     print("\n========== COMPARISON ==========")
 
+    print("Algorithm: Classical Clarke-Wright")
     print("Same customer groups:", same_customer_groups)
     print("Distance increase:", round(distance_increase, 2))
     print("Base distance change:", round(base_distance_change, 2))
     print("Crossing penalty cost change:", round(penalty_cost_change, 2))
 
-    print(
-        "Distance decomposition check:",
-        "PASSED" if math.isclose(
-            distance_increase,
-            base_distance_change + penalty_cost_change,
-            rel_tol=1e-9,
-            abs_tol=0.01
-        ) else "FAILED"
-    )
-
-    if not math.isclose(
+    decomposition_passed = math.isclose(
         distance_increase,
         base_distance_change + penalty_cost_change,
         rel_tol=1e-9,
         abs_tol=0.01
-    ):
+    )
+
+    print(
+        "Distance decomposition check:",
+        "PASSED" if decomposition_passed else "FAILED"
+    )
+
+    if not decomposition_passed:
         raise ValueError(
             "Comparison distance decomposition failed."
         )
 
-    # Save comparison summary.
+    # ==================================================
+    # SAVE COMPARISON SUMMARY
+    # ==================================================
+
     summary_path = results_folder / "penalty_comparison_summary.csv"
 
     with open(summary_path, "w", newline="", encoding="utf-8") as file:
 
         fieldnames = [
             "penalty",
+            "algorithm",
             "algorithm_runtime_seconds",
             "routes",
+            "vehicle_limit",
+            "vehicle_limit_exceeded",
             "total_distance",
             "base_distance",
             "penalty_cost",
