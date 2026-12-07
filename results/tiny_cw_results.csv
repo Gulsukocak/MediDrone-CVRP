@@ -1,0 +1,7 @@
+instance,customers,max_vehicles,algorithm,vehicles_used,total_distance,exact_optimal_distance,exact_vehicles,optimality_gap_percent,reached_exact_optimum,customer_coverage,capacity_valid,vehicle_limit_valid,feasible,runtime_seconds,exact_runtime_seconds
+tiny-n7-s107,7,4,Classical Clarke-Wright,3,325,325,3,0.0,True,True,True,True,True,0.00002400,0.00066830
+tiny-n7-s107,7,4,Clarke-Wright + Fleet Repair,3,325,325,3,0.0,True,True,True,True,True,0.00001690,0.00066830
+tiny-n8-s108,8,4,Classical Clarke-Wright,4,442,442,4,0.0,True,True,True,True,True,0.00002220,0.00151330
+tiny-n8-s108,8,4,Clarke-Wright + Fleet Repair,4,442,442,4,0.0,True,True,True,True,True,0.00001790,0.00151330
+tiny-n9-s109,9,4,Classical Clarke-Wright,3,326,324,3,0.617284,False,True,True,True,True,0.00002170,0.00424900
+tiny-n9-s109,9,4,Clarke-Wright + Fleet Repair,3,326,324,3,0.617284,False,True,True,True,True,0.00001760,0.00424900
