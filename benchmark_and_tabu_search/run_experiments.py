@@ -18,18 +18,25 @@ TS_PARAMS = {"tenure": (10, 25), "neighbor_k": 20}
 
 def run_all(mode, only=None):
     def initial(inst):
-        """Starting solution: medidrone_and_clarke_wright/clarke_wright_savings.py
-        clarke_wright(distance_matrix, demands, capacity). That function
-        returns routes as [0, ..., 0]; Tabu Search wants customer lists without the depot."""
+        """Starting solution: classical Clarke-Wright from
+        medidrone_and_clarke_wright/clarke_wright.py, clarke_wright(distance_matrix, demands,
+        capacity). It returns routes of customer indices without the depot (the older
+        version returned [0, ..., 0]; both formats are accepted). The route count is NOT
+        forced to respect K, so the start can use more than K routes (A-n45-k6)."""
+        sys.path.append(os.path.join(os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__))), "medidrone_and_clarke_wright"))
         try:
-            sys.path.append(os.path.join(os.path.dirname(os.path.dirname(
-                os.path.abspath(__file__))), "medidrone_and_clarke_wright"))
-            from clarke_wright_savings import clarke_wright
+            from clarke_wright import clarke_wright
         except ImportError:
-            print("WARNING: clarke_wright_savings not found, using the greedy start")
-            return greedy_initial(inst)
+            # no silent fallback: a wrong starting solution would give wrong results
+            raise SystemExit("clarke_wright.py not found in medidrone_and_clarke_wright/")
+
+        def strip_depot(route):
+            return list(route[1:-1]) if len(route) >= 2 and route[0] == 0 and route[-1] == 0 \
+                else list(route)
+
         routes = clarke_wright(inst["dist"], inst["demand"], inst["capacity"])
-        return [r[1:-1] for r in routes]
+        return [strip_depot(r) for r in routes]
 
     def verify(inst, routes, cost):
         try:
