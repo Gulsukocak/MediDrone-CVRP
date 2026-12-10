@@ -1,6 +1,3 @@
-### 2. `medidrone_and_clarke_wright/README.md`
-
-```markdown
 # MediDrone Istanbul Instance & Clarke–Wright Savings (`medidrone_and_clarke_wright`)
 
 This module generates the **MediDrone Istanbul** delivery network instance (`seed = 9762`) and implements the **Clarke–Wright Savings** baseline along with fleet repair, local search, and Bosphorus-crossing penalty analysis.
@@ -22,3 +19,8 @@ $$d(i, j) = \sqrt{(x_i - x_j)^2 + (y_i - y_j)^2} + 150 \cdot \mathbb{I}[s(i) \ne
 3. **Best-Improvement Local Search:** Applies **Inter-route Relocate**, **Inter-route Swap**, and **Intra-route 2-opt** (up to `100` iterations by default; $O(n^3)$ per full scan with route copying and cost recalculation).
 
 ## Usage
+
+Run from the repository root (`MediDrone-CVRP-main/MediDrone-CVRP-main`):
+
+```bash
+python -m medidrone_and_clarke_wright.<module_name>
