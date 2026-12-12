@@ -11,7 +11,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from theory_and_genetic_algorithm.ga_split_dp import (
+from theory_and_genetic_algorithm.genetic_algorithm_split_dp import (
     mutate_tour,
     order_crossover_ox,
     route_distance,

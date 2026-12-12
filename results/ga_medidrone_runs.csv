@@ -1,0 +1,11 @@
+instance,seed,budget_s,cost,routes,feasible,strait_crossings,elapsed_s
+MediDrone,1,60.0,39931.97,17,True,40,22.03
+MediDrone,2,60.0,37750.0,17,True,28,20.41
+MediDrone,3,60.0,37092.92,17,True,32,18.64
+MediDrone,4,60.0,40214.54,17,True,32,18.49
+MediDrone,5,60.0,37591.37,17,True,28,18.49
+MediDrone,6,60.0,34780.1,17,True,30,18.88
+MediDrone,7,60.0,38834.8,17,True,28,18.59
+MediDrone,8,60.0,37751.84,17,True,32,19.14
+MediDrone,9,60.0,36610.99,17,True,22,18.89
+MediDrone,10,60.0,37526.4,17,True,28,18.22
