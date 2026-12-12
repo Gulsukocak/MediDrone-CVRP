@@ -19,7 +19,7 @@ fleet limit K = ⌈1553 / 100⌉ + 1 = 17, crossing penalty P = 150.
 | Part | Folder | Member | Status |
 |---|---|---|---|
 | MediDrone instance, Clarke–Wright (savings, fleet repair, local search), penalty analysis | `medidrone_and_clarke_wright/` | Gülsu | Code and results included |
-| Task 1 theory (NP-membership, reductions, triangle inequality), Genetic Algorithm with Split DP | `theory_and_genetic_algorithm/` | Burcu | Code, theory text and unit tests included. **Benchmark runs of the GA (10 seeds) are not included** (see "Known limitations") |
+| Task 1 theory (NP-membership, reductions, triangle inequality), Genetic Algorithm with Split DP | `theory_and_genetic_algorithm/` | Burcu | Code, theory text and unit tests included. 10-seed GA benchmark results are in `results/` (script `run_ga_experiments.py` in the repository root; see "Known limitations") |
 | Public benchmark parser, exact solver (n = 7, 8, 9), Tabu Search, experiments, analysis, complexity benchmarks | `benchmark_and_tabu_search/` | Ayşenur | Code, raw results and plots included |
 | Raw results (CSV) and figures | `results/`, `plots/` | all | Included |
 | Instances | `data/` | all | `.vrp` files, `medidrone_instance.csv`, `distance_matrix.csv` (+ `_P0`, `_P150`), `tiny/` |
@@ -74,7 +74,7 @@ Run these from `benchmark_and_tabu_search/`. The run times are estimated from th
 | Candidate-list study | `python run_experiments.py cand --only A-n45-k6` and `--only A-n80-k10`, then `python analyze.py cand` | `results/cand_study.csv`, `plots/cand_study.png` |
 | Bosphorus penalty, P = 150 vs P = 0 (~20 min) | `python run_experiments.py penalty` | `results/penalty_runs.csv`, `results/best_routes_MediDrone_P0.csv`, `..._P150.csv` |
 | Summary table | `python analyze.py summary` | console |
-| Convergence curve | `python analyze.py A-n45-k6` | `plots/convergence_A-n45-k6.png` |
+| Convergence curve (the report shows the Tabu Search curves only; the command also draws the GA histories, whose penalised start values make the plot hard to read) | `python analyze.py convergence A-n45-k6` | `plots/convergence_A-n45-k6.png` |
 | Delta evaluation vs full re-evaluation | `python complexity_bench.py delta` | `results/complexity_delta.csv`, `plots/complexity_delta.png` |
 | Time per iteration vs n (log–log) | `python complexity_bench.py iter`, `python analyze.py loglog` | `results/complexity_iter.csv`, `plots/complexity_iter.png`, `plots/loglog.png` |
 
@@ -94,13 +94,16 @@ changing `neighbor_k` in `TS_PARAMS` at the top of `run_experiments.py`.
 
 ## Known limitations
 
-* **Genetic Algorithm benchmark runs are not part of this repository.** The GA implementation, the Split
-  dynamic programme and their unit tests are included, but the 10-seed benchmark runs of the GA (and the
-  file `results/ga_runs.csv`) are not. Therefore the GA-versus-Tabu-Search comparison and the Wilcoxon test
-  (`python analyze.py wilcoxon`, which needs `results/ga_runs.csv` with columns `instance,seed,cost`) cannot be
-  reproduced from this repository.
-* The Genetic Algorithm files are located in the inner folder `theory_and_genetic_algorithm/theory_and_genetic_algorithm/`.
+* **Genetic Algorithm:** the 10-seed GA results are in `results/` (`ga_runs.csv`, `ga_benchmark_summary.csv`,
+  `ga_medidrone_runs.csv`, `ga_tiny_runs.csv`, `ga_tiny_summary.csv`, `best_routes_ga_*.csv`) and are produced by
+  `run_ga_experiments.py` in the repository root. In these runs the GA stopped before its nominal time budget
+  (mean 5.9–15.5 s of 30/60 s), so GA and Tabu Search did not use equal effective time. GA convergence
+  histories (`results/histories/*_ga_s*.csv`) exist but contain the penalty value of infeasible tours (about 10^6) until the first
+  feasible solution, so the convergence figure of the report shows Tabu Search only.
+* The GA files are located in the inner folder `theory_and_genetic_algorithm/theory_and_genetic_algorithm/`.
 * The Tabu Search scripts import their modules directly, so they are run from inside their folder (see above).
+* The Wilcoxon test (`python analyze.py wilcoxon`, run from `benchmark_and_tabu_search/`) reads `results/runs.csv`
+  and `results/ga_runs.csv`.
 * The concrete commands of the Clarke–Wright part are described in `medidrone_and_clarke_wright/README.md`.
 
 ## Authorship and AI-tool usage
@@ -109,4 +112,3 @@ Each member wrote the code of their own part (table above); the sources of publi
 contribution percentages are given in the report (references and Appendix A). The use of AI tools is
 described in Appendix B of the report. The Tabu Search part follows published pseudocode (Glover & Laguna, 1997;
 2-opt\* after Potvin & Rousseau, 1995); the implementation is our own.
-
